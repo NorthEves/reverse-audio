@@ -54,12 +54,14 @@ for (const [name, ua, mode] of [
   test(name + ' · Hinweis ausblenden, Anleitung in den Einstellungen behalten', async t => {
     const page = await open(t, webkit, ua, mode);
     await page.waitForSelector('#installOffer #installApp');
+    assert.equal(await page.innerText('#installApp'), 'App installieren');
     await page.tap('#hideInstall');
     await page.reload();
     await page.waitForSelector('#settings');
     assert.equal(await page.isVisible('#installOffer'), false);
     await page.tap('#settings');
-    await page.tap('#installApp');
+    await page.getByRole('button', { name: 'App installieren', exact: true }).tap();
+    assert.equal(await page.innerText('#modal-heading'), 'App installieren');
     const help = await page.innerText('#dialog[open]');
     assert.match(help, /teilen/i);
     assert.match(help, /home[\s‑-]?(bildschirm|screen)|startbildschirm/i);
@@ -71,6 +73,7 @@ for (const [name, ua, mode] of [
 
 test('Android ohne Installationsereignis zeigt erst auf Wunsch eine Menüanleitung', async t => {
   const page = await open(t, chromium, android);
+  assert.equal(await page.innerText('#installApp'), 'App installieren');
   await page.tap('#installOffer #installApp');
   const help = await page.innerText('#dialog[open]');
   assert.match(help, /menü|punkte|⋮/i);
@@ -89,7 +92,10 @@ test('Android · Ablehnen bleibt auch nach neuem Browserangebot und Neustart wir
     window.dispatchEvent(event);
     return event.defaultPrevented;
   });
+  const original = await page.locator('#installApp').elementHandle();
   assert.ok(await offer());
+  assert.ok(await original.evaluate(button => button === document.querySelector('#installApp')));
+  assert.equal(await page.innerText('#installApp'), 'App installieren');
   await page.tap('#installApp');
   await page.waitForSelector('#installOffer', { state: 'hidden' });
   await page.reload();

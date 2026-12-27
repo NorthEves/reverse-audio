@@ -13,7 +13,7 @@ Mit **0,5×** oder **0,75×** hörst du die Aufnahme langsamer, während die Sti
 - **Lokal spielen** funktioniert auf einem gemeinsamen Handy. Haltet das Mikrofon gedrückt, lasst zum Stoppen los und gebt das Handy weiter. Nach zehn Sekunden endet die Aufnahme automatisch. Ratet mündlich und vergleicht eure Stimmen beim Auflösen.
 - **Online spielen** verbindet zwei Freunde. Pro Richtung dürfen gleichzeitig fünf Rätsel offen sein. Ihr seht die Tipps und Ergebnisse in eurem Verlauf. Nur der letzte Sprechversuch geht beim Lösen oder Aufgeben zurück, sofern es einen gibt.
 
-Du kannst sofort im Browser spielen. Wenn dein Browser die Installation anbietet, findest du unter den Spielmodi eine kleine Taste. Auf dem iPhone zeigt **Zum Home-Bildschirm** die Schritte für Chrome oder Safari. Über **×** blendest du den Hinweis für diesen Browser aus. Die Option bleibt in den Einstellungen erreichbar. In der installierten App entfällt sie.
+Du kannst sofort im Browser spielen. Unter den Spielmodi findest du in unterstützten Browsern **App installieren**. Auf dem iPhone öffnet sich eine kurze Anleitung für Chrome oder Safari. Über **×** blendest du den Hinweis für diesen Browser aus. Die Option bleibt in den Einstellungen erreichbar. In der installierten App entfällt sie.
 
 Über **Freund einladen** bekommst du einen persönlichen Link, sobald der Server ihn bestätigt hat. Wenn du die Ansicht währenddessen schließt und gleich wieder öffnest, läuft dieselbe Anfrage weiter. Jeder Link ist einmal einlösbar. Mit **Link für eine weitere Person** erhältst du einen neuen Link.
 

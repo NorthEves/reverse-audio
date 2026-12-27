@@ -1,9 +1,13 @@
 import { $, bind, button, icon, mem, modal, notify } from './ui.js';
 import { hasLocal } from './local.js';
 
-const standalone = matchMedia('(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)');
+const installLabel = 'App installieren';
+const standalone = matchMedia(
+  '(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)',
+);
 let hidden = mem.get('hideInstall') === '1';
-let pending, installed = false;
+let pending;
+let installed = false;
 
 // Only choose a manual guide by browser. A real install button always
 // requires an invitation from the browser, even on a known platform.
@@ -17,8 +21,6 @@ function instructions() {
     const chrome = /CriOS\//.test(ua);
     if (!chrome && !safari) return;
     return {
-      label: 'Zum Home-Bildschirm',
-      symbol: 'share',
       steps: [
         chrome
           ? `Tippe in Chrome rechts in der Adressleiste auf ${icon('share', 18)} <b>Teilen</b>.`
@@ -38,7 +40,6 @@ function instructions() {
     const firefox = /Firefox\//.test(ua);
     if (!chrome && !firefox) return;
     return {
-      label: 'Zum Startbildschirm',
       steps: [
         `Öffne in ${firefox ? 'Firefox' : 'Chrome'} das <b>Dreipunkt-Menü ⋮</b>.`,
         firefox
@@ -52,14 +53,15 @@ function instructions() {
   }
   if (safari && /Macintosh/.test(ua) && Number(ua.match(/Version\/(\d+)/)?.[1]) >= 17)
     return {
-      label: 'Zum Dock hinzufügen',
-      steps: ['Öffne in Safari das Menü <b>Ablage</b>.', 'Wähle <b>Zum Dock hinzufügen</b> und bestätige mit <b>Hinzufügen</b>.'],
+      steps: [
+        'Öffne in Safari das Menü <b>Ablage</b>.',
+        'Wähle <b>Zum Dock hinzufügen</b> und bestätige mit <b>Hinzufügen</b>.',
+      ],
       note: 'Verfügbar ab macOS Sonoma 14.',
     };
   if (chrome)
     return {
       settingsOnly: true,
-      label: 'Als App nutzen',
       steps: [
         'Öffne in Chrome das <b>Dreipunkt-Menü ⋮</b>.',
         'Wähle <b>Streamen, speichern und teilen</b> und dann <b>Seite als App installieren</b>.',
@@ -76,12 +78,10 @@ function hideOffer() {
 async function install() {
   if (!pending) {
     const guide = instructions();
-    if (guide) modal(
-      guide.label,
-      '<ol class="install-steps">' + guide.steps.map(step => `<li>${step}</li>`).join('') + '</ol>' +
-        (guide.note ? `<small>${guide.note}</small>` : ''),
-      'Verstanden', hideOffer, null,
-    );
+    if (!guide) return;
+    const steps = guide.steps.map((step) => `<li>${step}</li>`).join('');
+    const note = guide.note ? `<small>${guide.note}</small>` : '';
+    modal(installLabel, `<ol class="install-steps">${steps}</ol>${note}`, 'Verstanden', hideOffer, null);
     return;
   }
   // prompt() must run in the click handler and can only be used once.
@@ -89,7 +89,7 @@ async function install() {
   pending = null;
   try {
     const result = await invitation.prompt();
-    const choice = await invitation.userChoice || result;
+    const choice = (await invitation.userChoice) || result;
     if (choice?.outcome === 'accepted') installed = true;
     hideOffer();
   } catch {
@@ -111,12 +111,17 @@ export function showInstall() {
     slot.replaceChildren();
     return;
   }
-  slot.innerHTML = button('installApp', pending ? 'App installieren' : guide.label,
-    offer ? 'link' : 'soft', pending ? 'install' : guide.symbol || 'install',
-    pending ? '' : 'aria-haspopup="dialog"') +
-    (offer ? button('hideInstall', '', 'link', 'close', 'aria-label="Installationshinweis ausblenden"') : '');
-  bind('installApp', install, slot);
-  bind('hideInstall', hideOffer, slot);
+  // Keep the same button under the finger when a native offer arrives late.
+  if (!slot.firstElementChild) {
+    slot.innerHTML =
+      button('installApp', installLabel, offer ? 'link' : 'soft', 'install') +
+      (offer ? button('hideInstall', '', 'link', 'close', 'aria-label="Installationshinweis ausblenden"') : '');
+    bind('installApp', install, slot);
+    bind('hideInstall', hideOffer, slot);
+  }
+  const action = $('#installApp', slot);
+  if (pending) action.removeAttribute('aria-haspopup');
+  else action.setAttribute('aria-haspopup', 'dialog');
 }
 
 window.addEventListener('beforeinstallprompt', event => {
