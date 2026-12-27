@@ -1,8 +1,8 @@
 # Reverse Audio v3 am Mac fortsetzen
 
-**Stand 27. Dezember 2026 · v3.0.8 ist live.** [Reverse Audio](https://reverse.peacefulsooth.com/) läuft mit gültigem HTTPS auf Firebase Hosting. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
+**Stand 27. Dezember 2026 · v3.0.9 ist live.** [Reverse Audio](https://reverse.peacefulsooth.com/) läuft mit gültigem HTTPS auf Firebase Hosting. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
 
-## Installationsanleitung in v3.0.9 · vorbereitet
+## Installationsanleitung in v3.0.9
 
 - Maßgeblich ist der aktuelle Öffnungsmodus. Auf der Browser-Startseite bleiben **App installieren** und eine kurze Anleitung sichtbar. Auch nach „Verstanden“, einem abgebrochenen Systemdialog und erneutem Öffnen findet man die Taste wieder. Das frühere × entfällt. Alte Markierungen im lokalen Speicher werden ignoriert. In der eigenständigen App verschwinden Taste und Anleitung, auch in den Einstellungen.
 - In der Anmeldung und während des Spiels erscheint keine Aufforderung. Steht ein persönlicher Link in der Adresszeile, öffnet die Anleitung auf Wunsch die neutrale Startseite in einem neuen Tab. Eingebettete und unbekannte Browser erhalten einen Hinweis zum Öffnen in Safari oder Chrome.
@@ -44,9 +44,9 @@
 
 ## Hosting und DNS
 
-- Das klassische Firebase Hosting liefert die 26 App-Dateien aus [ab633e6](https://github.com/NorthEves/reverse-audio/commit/ab633e6e63242565492a48564683774b01fd2378) aus. Bei der Veröffentlichung von v3.0.8 wurde ausschließlich Hosting aktualisiert. Anschließend wurde die CLI abgemeldet, die leere Kontenliste geprüft und das temporäre Profil entfernt.
+- Das klassische Firebase Hosting liefert die 26 App-Dateien aus [86bacf9](https://github.com/NorthEves/reverse-audio/commit/86bacf94d714649760edf4cdaa40378ac8ebd30f) aus. Bei der Veröffentlichung von v3.0.9 wurde ausschließlich Hosting aktualisiert. Anschließend wurde die CLI abgemeldet, die leere Kontenliste geprüft und das temporäre Profil entfernt.
 - In der Hetzner-Zone wurde am 27. Dezember gegen 02:17 UTC nur der CNAME für `reverse` auf `reverse-audio-8336f.web.app.` gesetzt. Alle drei autoritativen Nameserver sowie Google und Cloudflare lieferten den richtigen Wert. Hauptdomain und E-Mail-Einträge blieben unverändert.
-- Die Hauptadresse lieferte über gültiges HTTPS die Startseite und alle 26 Dateien des Builds bytegenau aus. Im integrierten Browser zeigte einfaches Neuladen noch 3.0.6. Nach Verlassen und erneutem Öffnen zeigten die Einstellungen **App installieren** und **Version 3.0.8**. Die Spielauswahl war erreichbar. Die Domain ist auch in Firebase Authentication hinterlegt.
+- Die Hauptadresse lieferte über gültiges HTTPS die Startseite und alle 26 Dateien des Builds bytegenau aus. Im integrierten Browser erschien die neue Fassung nach Verlassen und erneutem Öffnen. **App installieren** und die Kurzanleitung blieben nach **Verstanden** und erneutem Laden sichtbar. Die Einstellungen zeigten **Version 3.0.9**. Der integrierte Browser erhielt die Chrome-Anleitung. Die native Installation auf einem Handy ist noch zu prüfen.
 
 ## Bereits im echten Projekt geprüft
 
@@ -70,7 +70,7 @@
 
 ## Weitere Abnahme
 
-1. Die bereits installierte Kachel bei aktiver Internetverbindung starten, alle App-Fenster schließen, erneut öffnen und in den Einstellungen auf 3.0.8 prüfen. Die Kachel und ihre Daten behalten. Auf dem iPhone mit Chrome und der Kachel die erste Google-Anmeldung und die Dauer bis zum bestätigten Einladungslink prüfen. Vor und nach der Übergabe über den Lautsprecher auf Tonhöhe, Tempo und Wiedergaberichtung achten.
+1. Die bereits installierte Kachel bei aktiver Internetverbindung starten, alle App-Fenster schließen, erneut öffnen und in den Einstellungen auf 3.0.9 prüfen. Die Kachel und ihre Daten behalten. Auf dem iPhone mit Chrome und der Kachel die erste Google-Anmeldung und die Dauer bis zum bestätigten Einladungslink prüfen. Vor und nach der Übergabe über den Lautsprecher auf Tonhöhe, Tempo und Wiedergaberichtung achten.
 2. Im echten Projekt ein zweites bestätigtes Konto per Einladung einbinden. Bestätigung, einmalige Einlösung und fehlenden Adminzugriff prüfen. Eine Runde samt Rückaudio spielen. Die lokale Speicherung und das Verschwinden der Serverkopien einschließlich der zugehörigen Verbrauchseinträge prüfen.
 3. Auf iPhone und Android Mikrofon, Loslassen, Zehn-Sekunden-Stopp, Lautsprecher, Hintergrundwechsel, Mail-App, Start über die installierte Kachel und Offline-Betrieb prüfen. Vorhandene Aufnahmen beim Wechsel erhalten. Eine Simulation ersetzt die Geräteabnahme nicht.
 4. Die alte Kachel und lokal gespeicherte Aufnahmen sind an die bisherige Adresse gebunden. Vor Änderungen an GitHub Pages einen Übergang absprechen. Bis dahin bleibt `main` bei `726aeed`. Bei Änderungen an App-Dateien die Release-Nummer in [sw.js](sw.js) erhöhen.
