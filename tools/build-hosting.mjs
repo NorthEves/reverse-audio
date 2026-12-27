@@ -6,7 +6,7 @@ const root = join(import.meta.dirname, '..');
 // contain files that must never be served, even on a preview channel.
 const files = [
   'index.html', 'sw.js', 'manifest.json', 'icon.svg', 'icon.png', 'tape.svg',
-  'style.css', 'metrics.css', 'app.js', 'ui.js', 'audio.js', 'local.js',
+  'style.css', 'metrics.css', 'app.js', 'ui.js', 'audio.js', 'capture.js', 'local.js',
   'online.js', 'friends.js', 'login.js', 'manage.js', 'metrics.js',
   'firebase-config.js', 'cloud.js', 'game.js', 'proof.js', 'vault.js',
 ];

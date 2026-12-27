@@ -126,15 +126,61 @@ async function signIn(page, base, name, start = base) {
   assert.equal(page.url(), base);
 }
 
-async function record(page) {
+// One round uses a delayed, short two-tone "word" so we can inspect what
+// actually arrives at the other player's device in both directions.
+function microphone(first) {
+  const getUserMedia = async () => {
+    const ctx = new AudioContext();
+    await ctx.resume();
+    await new Promise(resolve => setTimeout(resolve, 220));
+    const out = ctx.createMediaStreamDestination(), tone = ctx.createOscillator();
+    const when = ctx.currentTime + 0.6;
+    tone.frequency.value = first;
+    tone.frequency.setValueAtTime(first * 2, when + 0.18);
+    tone.connect(out);
+    tone.start(when);
+    tone.stop(when + 0.36);
+    window.source = { ctx, end: when + 0.44 };
+    return out.stream;
+  };
+  Object.defineProperty(navigator, 'mediaDevices', {value: {getUserMedia}});
+}
+
+async function received(page, kind, expected) {
+  const clip = await page.evaluate(async kind => {
+    const vault = await import('./vault.js');
+    const keys = (await vault.keys()).filter(key => key.endsWith('/' + kind));
+    if (keys.length !== 1) throw Error('Empfangene Aufnahme fehlt oder ist doppelt.');
+    const { bytes } = await vault.load(keys[0]);
+    const pcm = new Int16Array(bytes, 44);
+    const start = pcm.findIndex(n => Math.abs(n) > 4000);
+    const end = pcm.findLastIndex(n => Math.abs(n) > 4000);
+    function hz(at) {
+      let n = 0;
+      for (let i = at; i < at + 1600; i++) if (pcm[i] <= 0 && pcm[i+1] > 0) n++;
+      return n * 10;
+    }
+    return {duration: pcm.length / 16000, notes: [hz(start + 320), hz(end - 1920)]};
+  }, kind);
+  assert.ok(clip.duration > 0.4 && clip.duration < 0.76, JSON.stringify(clip));
+  assert.ok(expected.every((n, i) => Math.abs(n - clip.notes[i]) <= 30), JSON.stringify(clip));
+  return clip.notes.join(' → ') + ' Hz, ' + clip.duration.toFixed(2) + ' s';
+}
+
+async function record(page, delayed) {
   const mic = page.locator('#take .mic');
   await mic.scrollIntoViewIfNeeded();
   const box = await mic.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
+  if (delayed) {
+    assert.equal(await page.innerText('#take .capture-label'), 'Mikrofon startet …');
+    assert.equal(await page.locator('#take.live').count(), 0);
+  }
   await page.waitForSelector('.live');
-  // Give the synthetic microphone a short, audible sample.
-  await page.waitForTimeout(740);
+  assert.equal(await page.innerText('#take .capture-label'), 'Jetzt sprechen');
+  if (delayed) await page.waitForFunction(() => source.ctx.currentTime >= source.end);
+  else await page.waitForTimeout(740);
   await page.mouse.up();
   await page.waitForSelector('#take [data-play=back]:enabled');
 }
@@ -151,6 +197,11 @@ for (const path of ['/', '/reverse-audio/']) {
     t.after(() => browser.close());
     const a = await profile(browser, base),
       b = await profile(browser, base);
+    const delayed = path === '/';
+    if (delayed) {
+      await a.addInitScript(microphone, 360);
+      await b.addInitScript(microphone, 440);
+    }
     const suffix = randomUUID().slice(0, 8);
     await signIn(a, base, 'anna' + suffix);
     const started = performance.now();
@@ -163,14 +214,15 @@ for (const path of ['/', '/reverse-audio/']) {
     await a.click('#back');
     await Promise.all([a, b].map((p) => p.click('#friend0')));
     await a.click('#newRound');
-    await record(a);
+    await record(a, delayed);
     await a.fill('#answer', 'Fahrrad');
     await a.click('#send');
     await a.click('#confirm');
     await Promise.all([a, b].map((p) => p.click('[data-round][data-status=open]')));
     await b.waitForSelector('#puzzle [data-play=back]');
     assert.equal(await b.locator('#puzzle [data-play=forward]').count(), 0);
-    await record(b);
+    if (delayed) t.diagnostic('Empfangenes Rätsel · ' + await received(b, 'original', [720, 360]));
+    await record(b, delayed);
     for (const text of ['Auto', 'Fahrad', 'FAHRRAD!']) {
       await b.fill('#guess', text);
       await b.click('#submitGuess');
@@ -179,6 +231,7 @@ for (const path of ['/', '/reverse-audio/']) {
     }
     await b.waitForSelector('#puzzle [data-play=forward]');
     await a.waitForSelector('#take [data-play=forward]');
+    if (delayed) t.diagnostic('Empfangener Versuch · ' + await received(a, 'attempt', [440, 880]));
     for (const page of [a, b]) {
       await page.locator('#wrong').filter({ hasText: '1 Fehlversuch' }).waitFor();
       assert.match(await page.innerText('#solution'), /Fahrrad/);

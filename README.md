@@ -4,6 +4,8 @@
 
 Sprich ein Wort oder einen Satz ein. Dein Mitspieler hört die Aufnahme rückwärts, spricht die Laute nach und dreht den eigenen Versuch wieder um.
 
+Halte die Mikrofontaste gedrückt. Wenn **Jetzt sprechen** erscheint, sprich bei weiter gedrückter Taste und lass am Ende los. Die App kürzt lange Stille am Anfang neuer Aufnahmen und lässt einen kleinen Puffer vor dem ersten Laut. Bei einer stummen Aufnahme bleibt der vorige Versuch erhalten. Zum Abbrechen wischst du nach links.
+
 Mit **0,5×** oder **0,75×** hörst du die Aufnahme langsamer, während die Stimme ihre Tonhöhe behält. Das gilt beim Vorwärts- und Rückwärtshören. Auch während der Wiedergabe kannst du das Tempo wechseln. Gespeichert und verschickt wird die Aufnahme im Originaltempo.
 
 - **Lokal spielen** funktioniert auf einem gemeinsamen Handy. Haltet das Mikrofon gedrückt, lasst zum Stoppen los und gebt das Handy weiter. Nach zehn Sekunden endet die Aufnahme automatisch. Ratet mündlich und vergleicht eure Stimmen beim Auflösen.
@@ -31,13 +33,16 @@ npx playwright install chromium webkit
 npx --yes firebase-tools@16.0.1 emulators:exec --only auth,firestore --project demo-reverse-audio 'node --test tests/*.test.mjs && node --test tests/play.mjs'
 node --test tests/upgrade.mjs
 node --test tests/local-play.mjs
+node --test tests/mobile-record.mjs
 ```
 
-Der [Zwei-Spieler-Test](tests/play.mjs) läuft lokal unter `/` wie auf Firebase Hosting und unter `/reverse-audio/` wie auf GitHub Pages. Zwei getrennte Chromium-Profile prüfen die Anmeldung über Testlinks, das Einlösen einer Einladung nach einem Neustart, eine Runde mit simuliertem Mikrofon, die gesperrte Wiedergaberichtung, einen Fehlversuch, einen Fast-Treffer, die Lösung und das Rückaudio.
+Der [Zwei-Spieler-Test](tests/play.mjs) läuft lokal unter `/` wie auf Firebase Hosting und unter `/reverse-audio/` wie auf GitHub Pages. Zwei getrennte Chromium-Profile prüfen die Anmeldung über Testlinks, das Einlösen einer Einladung nach einem Neustart, eine Runde mit simuliertem Mikrofon, die gesperrte Wiedergaberichtung, einen Fehlversuch, einen Fast-Treffer, die Lösung und das Rückaudio. Unter `/` misst der Test auch Dauer und Tonfolge der beiden beim jeweiligen Empfänger gespeicherten Dateien.
 
 Der [Kacheltest](tests/upgrade.mjs) braucht einen Git-Klon mit dem Commit `726aeed`. Er speichert eine Aufnahme in v2.2, unterbricht das Update, startet den Download erneut und prüft nach dem Wechsel die Offline-Wiedergabe in v3.
 
 Der [lokale Tontest](tests/local-play.mjs) nimmt zwei Prüftöne auf. Er misst Tonhöhe, Reihenfolge und Dauer bei allen drei Tempi in beiden Richtungen. Er läuft mit reduzierter Bewegung in Chromium und in WebKit mit den Browserkennungen von Chrome auf dem iPhone und einer installierten Kachel. Das Mikrofon und der Lautsprecher eines echten iPhones müssen separat geprüft werden.
+
+Der [mobile Aufnahmetest](tests/mobile-record.mjs) simuliert einen langsamen Mikrofonstart, zu frühes Loslassen, leeren Vorlauf, echte Stille und eine trotz Signal stumme Recorder-Datei. Er prüft die gespeicherten Töne in Chromium und WebKit. Der lokale Audiopuffer in [capture.js](capture.js) steht nur während des Aufnahmevorgangs zur Verfügung. Er wird weder als zweite Datei gespeichert noch separat verschickt.
 
 ## Adresse und Hosting
 

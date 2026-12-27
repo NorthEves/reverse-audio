@@ -1,6 +1,6 @@
 import { AudioEngine, peaks, onlineBytes, MAX_SECONDS } from '../audio.js';
 import assert from 'node:assert/strict';
-import {setTimeout as delay} from 'node:timers/promises';
+import {setImmediate, setTimeout as delay} from 'node:timers/promises';
 import {resolveObjectURL} from 'node:buffer';
 import test from 'node:test';
 
@@ -193,6 +193,70 @@ assert.equal(completions[4].error.name,'NotAllowedError');
 assert.equal(engine.state,'idle');
 engine.destroy();
 console.log('PASS auto-stop, time limit, track ended, late permission cancellation, permission denial');
+
+test('Nur langer leiser Vorlauf wird gekürzt, leiser Wortanfang, Pause und Ende bleiben', async t => {
+  const raw = new Float32Array(48000);
+  raw.fill(0.0007, 0, 24000);
+  raw[200] = 0.008; // brief noise, not a word
+  raw.fill(0.002, 22000, 24000); // soft consonant before the first vowel
+  raw.fill(0.25, 24000, 26400);
+  raw.fill(-0.15, 43200);
+  const decode = AudioContext.prototype.decodeAudioData;
+  t.mock.method(AudioContext.prototype, 'decodeAudioData', function(bytes, done, fail) {
+    if (bytes.byteLength !== 1) return decode.call(this, bytes, done, fail);
+    const b = this.createBuffer(1, raw.length, this.sampleRate);
+    b.data[0].set(raw);
+    done(b);
+  });
+  navigator.mediaDevices.getUserMedia = async () => new Stream();
+  const result = Promise.withResolvers();
+  const device = new AudioEngine(undefined, (clip, error) => error ? result.reject(error) : result.resolve(clip));
+  t.after(() => device.destroy());
+  await device.record();
+  device.stop();
+  const clip = await result.promise;
+  const samples = new Int16Array(await clip.blob.arrayBuffer(), 44);
+  assert.equal(clip.duration, 0.62);
+  assert.equal(samples.length, 29760);
+  assert.ok(samples[4500] > 45);
+  assert.equal(samples[5760], 8192);
+  assert.equal(samples[15000], 0);
+  assert.ok(samples.at(-1) < -4000);
+});
+
+test('Gegenphasige Kanäle bleiben im verschickten Rätsel und im Rückaudio hörbar', async t => {
+  t.mock.method(AudioContext.prototype, 'decodeAudioData', function(_bytes, done) {
+    const b = this.createBuffer(2, 1600, this.sampleRate);
+    b.data[0].fill(0.4, 100, 400);
+    b.data[1].fill(-0.4, 100, 400);
+    done(b);
+  });
+  const clip = asClip(0.1);
+  const forward = new Int16Array((await onlineBytes(clip)).buffer, 44);
+  const reverse = new Int16Array((await onlineBytes(clip, true)).buffer, 44);
+  assert.ok(Math.abs(forward[300]) > 12000);
+  assert.deepEqual(reverse, forward.reverse());
+});
+
+test('Hängende Dekodierung gibt den Recorder und das Mikrofon wieder frei', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  t.mock.method(AudioContext.prototype, 'decodeAudioData', () => new Promise(() => {}));
+  const stream = new Stream();
+  navigator.mediaDevices.getUserMedia = async () => stream;
+  const results = [];
+  const device = new AudioEngine(undefined, (clip, error) => results.push({clip, error}));
+  t.after(() => device.destroy());
+  await device.record();
+  device.stop();
+  await setImmediate();
+  assert.equal(stream.active, false);
+  assert.equal(device.state, 'saving');
+  t.mock.timers.tick(5000);
+  await setImmediate();
+  assert.equal(device.state, 'idle');
+  assert.equal(results.length, 1);
+  assert.match(results[0].error.message, /nicht gelesen/);
+});
 
 for (const property of ['preservesPitch', 'webkitPreservesPitch', 'mozPreservesPitch']) {
   test(property + ' bleibt bei Tempo- und Richtungswechsel aktiv und gibt temporäre Dateien frei', async t => {

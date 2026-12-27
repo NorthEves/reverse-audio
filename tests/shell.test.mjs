@@ -58,6 +58,7 @@ test('Die alte Kachel führt auf die App. Alle statischen Module und Motive lieg
   for (const name of [
     'index.html',
     'app.js',
+    'capture.js',
     'style.css',
     'tape.svg',
     'manifest.json',

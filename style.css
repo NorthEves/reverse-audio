@@ -436,11 +436,17 @@ input::placeholder {
     0 0 38px #bbf53121;
   touch-action: none;
   -webkit-touch-callout: none;
+  transition: none;
+}
+.mic:not(:disabled):active {
+  transform: none;
 }
 .mic svg {
   pointer-events: none;
 }
 .holdtext {
+  min-width: 0;
+  text-align: center;
   color: #d9d9e3;
   font-size: 0.9rem;
   font-weight: 550;
@@ -449,16 +455,23 @@ input::placeholder {
   user-select: none;
   -webkit-user-select: none;
 }
-.live {
+.recorder[data-capture='starting'] {
+  --ink: #ffda84;
+}
+.recorder.live {
   --ink: #ff8b89;
 }
-.live .mic {
+.recorder[data-capture='saving'] {
+  --ink: var(--purple);
+}
+[data-capture] .mic {
   background: var(--ink);
   box-shadow:
-    0 0 0 6px #ff8b891f,
-    0 0 0 12px #ff8b8910;
+    0 0 0 4px var(--surface),
+    0 0 0 7px var(--ink);
 }
-.live .timer {
+[data-capture] .capture-label,
+[data-capture] .timer {
   color: var(--ink);
 }
 .compact .mic {
@@ -633,6 +646,9 @@ dialog::backdrop {
     width: 55px;
     height: 55px;
     flex: none;
+  }
+  .compact .holdtext {
+    text-align: left;
   }
   .wave,
   .player .wave,

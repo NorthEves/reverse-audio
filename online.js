@@ -8,6 +8,7 @@ import {
   explain,
   icon,
   leave,
+  mem,
   modal,
   notify,
   player,
@@ -24,6 +25,9 @@ import * as vault from './vault.js';
 
 const count = (n) => n + (n === 1 ? ' Fehlversuch' : ' Fehlversuche');
 const near = 'Fast richtig! Überprüfe noch mal deine Schreibweise.';
+
+// Keep in-flight attempts across navigation, scoped to the signed-in session.
+const attemptWrites = new WeakMap();
 
 function result(round, incoming) {
   switch (round.status) {
@@ -308,8 +312,13 @@ function detail(account, friend, round, back) {
       .catch(failed);
   }
 
-  let attempt;
+  const attemptKey = key('attempt');
+  const marker = 'saving:' + attemptKey;
+  if (!attemptWrites.has(account)) attemptWrites.set(account, new Map());
+  const writes = attemptWrites.get(account);
+  let attempt, saving;
   function submit(action, text = '') {
+    if (saving && action !== 'cancelled') return;
     return run(async () => {
       // Encoding stays on this device. respond only writes a clip for a win or reveal.
       const bytes = attempt && action !== 'cancelled' ? await onlineBytes(attempt, false) : null;
@@ -328,31 +337,67 @@ function detail(account, friend, round, back) {
     });
   }
 
-  function solve() {
-    $('#actions').innerHTML = `<form id="guessForm" class="stack">
+  function solve(pending) {
+    $('#actions').innerHTML = `<div id="saveAttempt" role="status" hidden></div>
+    <form id="guessForm" class="stack">
       <label for="guess">Dein Tipp</label>
       <div class="row"><input id="guess" class="grow" required maxlength="${MAX_TEXT}" autocomplete="off" placeholder="Was hörst du?">
         <button id="submitGuess" class="primary">Prüfen</button></div>
       <p id="feedback" role="status"></p>
     </form>${button('reveal', 'Auflösen', 'link')}`;
-    function record() {
-      recorder(
-        $('#take'),
-        attempt,
-        (data) =>
-          run(async () => {
-            try {
-              await vault.save(key('attempt'), data);
-              attempt = data;
-            } catch (reason) {
-              if (active()) record();
-              throw reason;
-            }
-          }),
-        { compact: true },
-      );
+    const status = $('#saveAttempt');
+    function setSaving(entry) {
+      saving = entry;
+      $('#submitGuess').disabled = $('#reveal').disabled = !!entry;
+      status.hidden = true;
+      if (!entry) return;
+      status.textContent = 'Dein Versuch wird gespeichert …';
+      // Avoid moving the form for writes that finish in a few frames.
+      const notice = setTimeout(() => {
+        if (active() && saving === entry) status.hidden = false;
+      }, 300);
+      entry.done.then(() => {
+        clearTimeout(notice);
+        if (!active() || saving !== entry) return;
+        if (!entry.failed) return setSaving(null);
+        status.hidden = false;
+        status.innerHTML = `<div class="stack">
+          <small>Dein neuer Versuch konnte nicht gespeichert werden. Du kannst ihn hier noch anhören oder neu aufnehmen.</small>
+          ${button('retryAttempt', 'Erneut speichern', 'soft', 'repeat')}
+          ${button('omitAttempt', 'Ohne Versuch fortfahren', 'link')}</div>`;
+        bind('retryAttempt', () => save(attempt));
+        bind('omitAttempt', () => {
+          silence();
+          writes.delete(attemptKey);
+          attempt = null;
+          setSaving(null);
+          recorder($('#take'), null, save, { compact: true });
+        });
+      });
     }
-    record();
+    function save(clip) {
+      // Playback and the next recording can start immediately. Serialize IDB
+      // writes so a slow earlier take cannot replace a newer one on disk.
+      attempt = clip;
+      const previous = writes.get(attemptKey);
+      const entry = { clip };
+      writes.set(attemptKey, entry);
+      const token = crypto.randomUUID();
+      mem.set(marker, token);
+      entry.done = Promise.resolve(previous?.done).then(async () => {
+        if (writes.get(attemptKey) !== entry) return;
+        try {
+          await vault.save(attemptKey, clip);
+          if (writes.get(attemptKey) === entry) writes.delete(attemptKey);
+          if (mem.get(marker) === token) mem.set(marker, null);
+        } catch {
+          entry.failed = true;
+        }
+      });
+      setSaving(entry);
+    }
+    recorder($('#take'), attempt, save, { compact: true });
+    setSaving(pending);
     bind('guessForm', () => submit('guess', $('#guess').value));
     bind('reveal', () =>
       ask(
@@ -387,8 +432,11 @@ function detail(account, friend, round, back) {
       );
       return;
     }
+    // After an interrupted or failed replacement, never silently send the
+    // older on-disk clip, even if the app has since been restarted.
+    const pending = solving && writes.get(attemptKey);
     const response = incoming
-      ? { clip: await vault.clipAt(key('attempt')) }
+      ? { clip: pending?.clip || (mem.get(marker) ? null : await vault.clipAt(attemptKey)) }
       : open
         ? {}
         : await account.receive(pair, id, 'attempt');
@@ -413,7 +461,7 @@ function detail(account, friend, round, back) {
         flipped: true,
       });
     else $('#puzzle').innerHTML = '<p>Das Original ist auf diesem Gerät nicht mehr verfügbar.</p>';
-    if (solving) solve();
+    if (solving) solve(pending);
     else if (attempt) player($('#take'), attempt, incoming ? 'Dein Versuch' : 'Versuch von ' + friend.name);
   }
   audio().catch((reason) => {

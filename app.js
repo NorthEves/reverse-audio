@@ -288,7 +288,7 @@ async function settings(back) {
         <p>Die Aufnahmen auf dem gemeinsamen Handy bleiben auf diesem Gerät. Mit „Neue Runde“ im lokalen Spiel löschst du sie.</p>
         <small id="localSize"></small>
       </section>
-      <small class="center">Reverse Audio · Version 3.0.5</small>
+      <small class="center">Reverse Audio · Version 3.0.6</small>
     </div>`,
   );
   localReady.then(() => {

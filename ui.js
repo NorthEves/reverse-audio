@@ -160,9 +160,10 @@ let playback,
 function clock(v) {
   return (v || 0).toFixed(1).replace('.', ',') + ' s';
 }
-function draw(panel, values) {
+function draw(panel, values = []) {
   panel.querySelectorAll('.wave i').forEach((el, i) => {
-    el.style.height = Math.max(5, Math.min(100, (values[i] || 0) * 100)) + '%';
+    const height = Math.max(5, Math.min(100, Math.round((values[i] || 0) * 100))) + '%';
+    if (el.style.height !== height) el.style.height = height;
   });
 }
 function display(panel, clip, flipped = false) {
@@ -186,7 +187,7 @@ function display(panel, clip, flipped = false) {
     })
     .catch(() => {}) // A tap can retry an unavailable decoder and report the error.
     .finally(() => {
-      if (panel.dataset.job === stamp) controls.forEach(btn => { btn.disabled = false; });
+      if (panel.dataset.job === stamp && panel !== capture?.el) controls.forEach(btn => { btn.disabled = false; });
     });
 }
 function position({ el, clip, back }, elapsed) {
@@ -209,48 +210,64 @@ function resetPlayback() {
   el.querySelectorAll('.wave i').forEach((bar) => bar.classList.remove('played'));
   $('.timer', el).textContent = clock(clip.duration);
 }
+
+// Keep the readiness cue above the finger. Only the meter and countdown
+// change on a recording tick, without repeating the live announcement.
+function showCapture(state, elapsed, levels) {
+  const { el, mic, id, label, hint, timer } = capture;
+  if (capture.state !== state) {
+    capture.state = state;
+    el.dataset.capture = state;
+    el.classList.toggle('live', state === 'recording');
+    mic.setAttribute('aria-pressed', String(state !== 'saving'));
+    if (state === 'starting') {
+      label.textContent = 'Mikrofon startet …';
+      hint.textContent = 'Gedrückt halten …';
+      timer.textContent = 'Max. 10 s';
+      draw(el);
+      el.querySelectorAll('[data-play]').forEach(btn => { btn.disabled = true; });
+    } else if (state === 'recording') {
+      label.textContent = 'Jetzt sprechen';
+      hint.textContent = id === 'key' ? 'Esc zum Abbrechen' : '← Zum Abbrechen wischen';
+    } else if (state === 'saving') {
+      label.textContent = 'Speichere …';
+      hint.textContent = 'Aufnahme beendet';
+      timer.textContent = clock(elapsed);
+    }
+  }
+  if (state === 'recording') {
+    draw(el, levels);
+    const remaining = clock(Math.max(0, MAX_SECONDS - elapsed));
+    if (timer.textContent !== remaining) timer.textContent = remaining;
+  }
+}
 const engine = new AudioEngine(
   (state, t, data) => {
     if (state === 'idle') {
       resetPlayback();
       if (capture) {
-        const { el, clip } = capture;
+        const { el, clip, mic, label, hint, title } = capture;
         capture = null;
         document.body.classList.remove('holding');
         el.classList.remove('live');
-        $('.holdtext', el).textContent = clip ? 'Zum Neuaufnehmen halten' : 'Zum Aufnehmen halten';
+        delete el.dataset.capture;
+        mic.setAttribute('aria-pressed', 'false');
+        label.textContent = title;
+        hint.textContent = holdText(clip);
         display(el, clip);
       }
       return;
     }
     if (playback) {
       if (state === 'playing') position(playback, t);
-    } else if (capture) {
-      const { el, id } = capture;
-      $('.holdtext', el).textContent =
-        state === 'starting'
-          ? 'Mikrofon wird geöffnet …'
-          : state === 'saving'
-            ? 'Speichere …'
-            : id === 'key'
-              ? 'Loslassen zum Stoppen'
-              : '← Zum Abbrechen wischen';
-      if (state === 'recording') {
-        el.classList.add('live');
-        draw(el, data);
-        $('.timer', el).textContent = clock(Math.max(0, MAX_SECONDS - t));
-      }
-    }
+    } else if (capture) showCapture(state, t, data);
   },
   (clip, err) => {
     const fn = finished;
     finished = null;
-    if (err) {
-      resetPlayback();
-      error(err);
-      return;
-    }
-    if (fn) Promise.resolve(fn(clip)).catch(error);
+    if (err) resetPlayback();
+    if (fn) Promise.resolve(fn(clip, err)).catch(error);
+    else if (err) error(err);
   },
 );
 export function silence() {
@@ -303,33 +320,51 @@ export function player(el, clip, title, { locked = false, flipped = false } = {}
   el.innerHTML = `<div class="row between"><b>${locked ? icon('lock', 16) : icon('wave', 16)} ${esc(title)}</b><small class="timer"></small></div>${wave()}${controls(locked)}`;
   attach(el, clip, flipped, locked);
 }
+const holdText = (clip) => clip ? 'Zum Neuaufnehmen halten' : 'Zum Aufnehmen halten';
 export function recorder(el, initial, onClip, { compact = false } = {}) {
+  const title = compact ? 'Dein Versuch' : 'Deine Aufnahme';
+  let warning;
   function render(clip) {
     el.className = 'panel recorder' + (compact ? ' compact' : '');
-    el.innerHTML = `<div class="row between"><b>${icon('wave', 17)} ${compact ? 'Dein Versuch' : 'Deine Aufnahme'}</b><small class="timer"></small></div>${wave()}
-  <div class="pressarea"><button type="button" class="mic" aria-label="Zum Aufnehmen gedrückt halten">${icon('mic', compact ? 29 : 38)}</button><span class="holdtext">${clip ? 'Zum Neuaufnehmen halten' : 'Zum Aufnehmen halten'}</span></div>${controls(false, !clip)}`;
+    el.innerHTML = `<div class="row between"><b>${icon('wave', 17)}<span class="capture-label" role="status">${title}</span></b><small class="timer"></small></div>${wave()}
+  <div class="pressarea"><button type="button" class="mic" aria-pressed="false" aria-label="Zum Aufnehmen gedrückt halten">${icon('mic', compact ? 29 : 38)}</button><span class="holdtext">${holdText(clip)}</span></div>${controls(false, !clip)}`;
     attach(el, clip);
     const mic = $('.mic', el);
+    function rejected(message) {
+      warning = clip ? message + ' Deine bisherige Aufnahme bleibt erhalten.' : message;
+      notify(warning);
+    }
     function begin(id, x) {
-      if (capture || el.closest('[inert]')) return;
+      if (capture || !mic.isConnected || el.closest('[inert]')) return;
       silence();
-      capture = { el, id, x, clip };
+      if (warning && $('#toast').textContent === warning) $('#toast').classList.remove('show');
+      warning = null;
+      capture = {
+        el, id, x, clip, mic, title,
+        label: $('.capture-label', el), hint: $('.holdtext', el), timer: $('.timer', el),
+      };
       document.body.classList.add('holding');
-      finished = (data) => {
+      finished = (data, reason) => {
         if (!el.isConnected) return;
+        if (reason) return rejected(explain(reason));
+        const focused = id === 'key' && document.activeElement === mic;
         render(data);
+        if (focused) $('.mic', el).focus({ preventScroll: true });
         return onClip(data);
       };
       engine.record();
     }
     function stop() {
-      if (engine.state === 'starting')
-        notify('Wenn das Mikrofon freigegeben ist, halte die Taste erneut gedrückt.');
+      // The native recorder can already contain a short word before the
+      // first meter update. Only discard a release before capture started.
+      if (engine.state === 'starting' && !engine.hasInput)
+        return cancel('Mikrofon noch nicht bereit. Halte die Taste bis „Jetzt sprechen“ gedrückt.');
       engine.stop();
     }
-    function cancel() {
+    function cancel(message = 'Aufnahme verworfen.') {
+      if (engine.state === 'saving') return;
       silence();
-      notify('Aufnahme verworfen');
+      rejected(message);
     }
     mic.oncontextmenu = (e) => e.preventDefault();
     mic.onpointerdown = (e) => {
@@ -339,7 +374,10 @@ export function recorder(el, initial, onClip, { compact = false } = {}) {
       begin(e.pointerId, e.clientX);
     };
     mic.onpointermove = (e) => {
-      if (capture?.id === e.pointerId && capture.x - e.clientX > 62) cancel();
+      if (capture?.id !== e.pointerId) return;
+      // On compact screens the microphone can be less than 62 px from the edge.
+      const distance = Math.min(62, Math.max(24, capture.x - 16));
+      if (capture.x - e.clientX >= distance) cancel();
     };
     mic.onpointerup = (e) => {
       if (capture?.id === e.pointerId) {
@@ -348,7 +386,7 @@ export function recorder(el, initial, onClip, { compact = false } = {}) {
       }
     };
     mic.onpointercancel = mic.onlostpointercapture = (e) => {
-      if (capture?.id === e.pointerId && engine.state !== 'saving') cancel();
+      if (capture?.id === e.pointerId) cancel();
     };
     mic.onkeydown = (e) => {
       if (e.key === 'Escape') {

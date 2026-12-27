@@ -1,0 +1,186 @@
+// node --test tests/mobile-record.mjs (Playwright Chromium and WebKit)
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import test from 'node:test';
+import { chromium, webkit } from 'playwright';
+
+async function serve(t) {
+  const root = new URL('../', import.meta.url);
+  const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css',
+    svg: 'image/svg+xml', png: 'image/png', json: 'application/json' };
+  const server = createServer(async (req, res) => {
+    const file = req.url.slice(1) || 'index.html';
+    if (!/^[a-z0-9-]+\.(js|css|html|json|svg|png)$/.test(file)) return res.writeHead(404).end();
+    try {
+      res.setHeader('content-type', mime[file.split('.').pop()]);
+      if (file === 'firebase-config.js') return res.end('export const firebaseConfig = null;');
+      res.end(await readFile(new URL(file, root)));
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  return 'http://127.0.0.1:' + server.address().port + '/';
+}
+
+// Only the microphone is synthetic. Schedule notes on the source clock,
+// independently of when the app considers the recording ready.
+function delayedMic() {
+  async function getUserMedia() {
+    const ctx = new AudioContext();
+    await ctx.resume();
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const dest = ctx.createMediaStreamDestination();
+    const silent = ctx.createMediaStreamDestination();
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    const oscillator = ctx.createOscillator();
+    const start = ctx.currentTime;
+    const onset = start + 0.7;
+    oscillator.frequency.value = 800;
+    oscillator.frequency.setValueAtTime(400, onset + 0.16);
+    oscillator.connect(dest);
+    oscillator.connect(mute).connect(silent);
+    oscillator.start(onset);
+    oscillator.stop(onset + 0.4);
+    const stream = window.mode === 'silence' ? silent.stream : dest.stream;
+    window.source = { ctx, start, track: stream.getAudioTracks()[0], silent };
+    return stream;
+  }
+  Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia } });
+  // In the failure case only the native encoder gets silence. The real
+  // AudioWorklet receives both notes and must recover them on release.
+  window.MediaRecorder = class extends MediaRecorder {
+    constructor(stream, options) {
+      const failed = window.mode === 'encoder';
+      super(failed ? source.silent.stream : stream, options);
+      if (failed) this.addEventListener('dataavailable', e => { source.raw = e.data; });
+    }
+  };
+  new MutationObserver(() => {
+    const s = window.source;
+    if (s && document.querySelector('#take.live')) s.live ??= s.ctx.currentTime - s.start;
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    this.muted = true;
+    window.playback = fetch(this.src).then(r => r.arrayBuffer());
+    this.addEventListener('ended', () => { window.finished = true; }, { once: true });
+    return play.call(this);
+  };
+}
+
+async function signal(key = 'a') {
+  const result = request => new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  async function stored() {
+    const db = await result(indexedDB.open('reverse-audio-local'));
+    const clip = await result(db.transaction('clips').objectStore('clips').get(key));
+    db.close();
+    if (!clip) throw Error(document.querySelector('#toast').textContent || 'Noch nicht gespeichert');
+    return clip.blob.arrayBuffer();
+  }
+  const decoder = new OfflineAudioContext(1, 1, 48000);
+  const bytes = key === 'playback' ? window.playback : key === 'encoder' ? source.raw.arrayBuffer() : stored();
+  const data = await decoder.decodeAudioData(await bytes);
+  const pcm = data.getChannelData(0);
+  if (key === 'encoder') return data.duration > 0 && pcm.every(sample => Math.abs(sample) < 1 / 32768);
+  const first = pcm.findIndex(sample => Math.abs(sample) > 0.15);
+  const last = pcm.findLastIndex(sample => Math.abs(sample) > 0.15);
+  // Count upward zero crossings in an 80 ms window inside each note.
+  function frequency(at) {
+    let count = 0;
+    for (let i = at; i < at + 3840; ++i) if (pcm[i] <= 0 && pcm[i + 1] > 0) count++;
+    return count / 0.08;
+  }
+  return {
+    duration: data.duration, leading: first / 48000, signal: (last - first) / 48000,
+    first: frequency(first + 960), last: frequency(last - 4800),
+  };
+}
+
+async function hold(page, mode) {
+  await page.evaluate(value => { window.source = null; window.mode = value; }, mode);
+  const mic = page.locator('#take .mic');
+  const label = page.locator('#take .capture-label');
+  await mic.hover();
+  const initial = await mic.boundingBox();
+  await page.mouse.down();
+  assert.match(await label.innerText(), /Mikrofon startet/);
+  await page.waitForFunction(() => window.source && source.ctx.currentTime - source.start >= 0.55);
+  assert.equal(await label.innerText(), 'Jetzt sprechen');
+  const active = await mic.boundingBox();
+  assert.ok(Math.hypot(active.x - initial.x, active.y - initial.y) < 2, 'Aufnahmetaste verschoben');
+  assert.ok((await label.boundingBox()).y < active.y);
+  await page.waitForFunction(() => window.source && source.ctx.currentTime - source.start >= 1.18);
+  await page.mouse.up();
+  await page.waitForFunction(() => source.track.readyState === 'ended');
+  return page.evaluate(() => source.live);
+}
+
+function checkNotes(t, clip, label) {
+  const ms = time => Math.round(time * 1000) + ' ms';
+  t.diagnostic(label + ' · ' + ms(clip.duration) + ' gesamt · ' + ms(clip.leading) +
+    ' Vorlauf · ' + ms(clip.signal) + ' Signal · ' + clip.first + ' → ' + clip.last + ' Hz');
+  assert.ok(Math.abs(clip.first - 800) < 40 && Math.abs(clip.last - 400) < 40);
+  assert.ok(clip.signal > 0.34 && clip.signal < 0.45);
+  assert.ok(clip.leading > 0.05 && clip.leading < 0.2);
+  assert.ok(clip.duration > 0.45 && clip.duration < 0.8);
+}
+
+const profiles = [
+  [chromium, 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Mobile Safari/537.36'],
+  [webkit, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'],
+];
+
+for (const [engine, userAgent] of profiles) {
+  test(engine.name() + ' · verspätete Freigabe und stummer Vorlauf', { timeout: 30000 }, async t => {
+    const origin = await serve(t);
+    // A disposable, non-private profile lets WebKit persist IndexedDB blobs.
+    const context = await engine.launchPersistentContext('', {
+      viewport: engine === chromium ? { width: 320, height: 650 } : { width: 390, height: 844 },
+      isMobile: true, hasTouch: true, reducedMotion: 'reduce', userAgent, serviceWorkers: 'block',
+    });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    page.setDefaultTimeout(6000);
+    await page.route('**/*', route => {
+      const url = route.request().url();
+      return url.startsWith(origin) || url.startsWith('blob:' + origin) ? route.continue() : route.abort();
+    });
+    await page.addInitScript(delayedMic);
+    await page.goto(origin);
+    await page.tap('#local');
+
+    await page.tap('#take .mic');
+    await page.waitForFunction(() => window.source?.track.readyState === 'ended');
+    assert.ok(await page.isDisabled('#pass'));
+
+    const live = await hold(page, 'normal');
+    await page.waitForSelector('#pass:enabled');
+    const clip = await t.waitFor(() => page.evaluate(signal), { timeout: 2000 });
+    checkNotes(t, clip, 'Bereit nach ' + Math.round(live * 1000) + ' ms');
+    assert.ok(live >= 0.04 && live < 0.7);
+
+    await hold(page, 'silence');
+    await page.locator('#toast.show').filter({ hasText: /bisherige Aufnahme bleibt erhalten/i }).waitFor();
+    assert.match(await page.innerText('#toast'), /keinen Ton|still/i);
+    assert.deepEqual(await page.evaluate(signal), clip);
+    await page.tap('#take [data-play=back]');
+    await page.waitForFunction(() => window.finished);
+    const reversed = await page.evaluate(signal, 'playback');
+    assert.ok(Math.abs(reversed.first - 400) < 40 && Math.abs(reversed.last - 800) < 40);
+    assert.ok(Math.abs(reversed.duration - clip.duration) < 0.01);
+    await page.tap('#pass');
+    await hold(page, 'encoder');
+    assert.ok(await page.evaluate(signal, 'encoder'), 'Der simulierte Encoderfehler muss eine stumme Datei liefern');
+    const recovered = await t.waitFor(() => page.evaluate(signal, 'b'), { timeout: 2000 });
+    checkNotes(t, recovered, 'Wiederhergestellt');
+  });
+}

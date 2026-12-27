@@ -1,4 +1,4 @@
-// Device recordings stay native unless codec padding must be trimmed.
+// Keep native recordings unless trimming or recovering a missed signal.
 export const MAX_SECONDS = 10;
 const decoded = new WeakMap();
 const peaksCount = 48;
@@ -25,7 +25,11 @@ async function decode(blob, rate) {
   const bytes = await blob.arrayBuffer();
   // WebKit can reject the returned promise in addition to invoking the
   // callback. Handle both forms, including older callback-only decoders.
-  const audio = await new Promise((ok, fail) => decoder.decodeAudioData(bytes, ok, fail)?.catch(fail));
+  let deadline;
+  const audio = await new Promise((ok, fail) => {
+    deadline = setTimeout(() => fail(Error('Die Aufnahme konnte nicht gelesen werden. Versuche es erneut.')), 5000);
+    decoder.decodeAudioData(bytes, ok, fail)?.catch(fail);
+  }).finally(() => clearTimeout(deadline));
   if (!audio.length) throw new Error('Die Aufnahme ist leer.');
   return audio;
 }
@@ -84,7 +88,7 @@ export async function peaks(clip, n = peaksCount) {
   return values.map(v => Math.sqrt(v / peak));
 }
 
-function monoWav(buffer, frames = buffer.length, reverse = false, gain = 1) {
+function monoWav(buffer, frames = buffer.length, reverse = false, gain = 1, start = 0) {
   const data = channels(buffer);
   const rate = buffer.sampleRate;
   const bytes = new Uint8Array(44 + 2 * frames);
@@ -104,12 +108,27 @@ function monoWav(buffer, frames = buffer.length, reverse = false, gain = 1) {
   view.setUint16(34, 16, true);
   label(36, 'data');
   view.setUint32(40, bytes.length - 44, true);
+  let strongest = 0, loudest = 0, mixPeak = 0;
   for (let i = 0; i < frames; i++) {
     let mix = 0;
-    const position = reverse ? frames - 1 - i : i;
-    for (const samples of data) mix += samples[position];
-    const sample = Math.max(-1, Math.min(1, gain * mix / data.length));
+    const position = start + (reverse ? frames - 1 - i : i);
+    for (let k = 0; k < data.length; k++) {
+      const sample = data[k][position];
+      mix += sample;
+      if (Math.abs(sample) > strongest) {
+        strongest = Math.abs(sample);
+        loudest = k;
+      }
+    }
+    mix /= data.length;
+    mixPeak = Math.max(mixPeak, Math.abs(mix));
+    const sample = Math.max(-1, Math.min(1, gain * mix));
     view.setInt16(44 + i * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
+  }
+  // Opposite microphone channels can almost cancel during the mono mix.
+  if (data.length > 1 && mixPeak < strongest * 0.05) {
+    return monoWav({numberOfChannels: 1, sampleRate: rate, getChannelData: () => data[loudest]},
+      frames, reverse, gain, start);
   }
   return bytes;
 }
@@ -117,9 +136,88 @@ function monoWav(buffer, frames = buffer.length, reverse = false, gain = 1) {
 function signalPeak(buffer) {
   const peak = Math.max(...envelope(buffer, peaksCount));
   if (!(peak >= 1 / 32768)) {
-    throw new Error('Die Aufnahme enthält keinen Ton. Prüfe dein Mikrofon und nimm noch einmal auf.');
+    throw new Error('Die Aufnahme enthält keinen Ton. Warte auf „Jetzt sprechen“ und halte die Taste beim Sprechen gedrückt.');
   }
   return peak;
+}
+
+// Only trim a long quiet lead-in on NEW takes. Keep 120 ms before the
+// first sound, including quiet consonants. Never cut gaps between words.
+function trimStart(buffer, limit, peak) {
+  const rate = buffer.sampleRate;
+  const guard = Math.round(rate * 0.12);
+  const width = Math.round(rate * 0.01);
+  const threshold = Math.min(0.004, peak * 0.02);
+  const data = channels(buffer);
+  // Measure 10 ms windows so an occasional noise spike in a quiet room
+  // won't preserve the entire wait. Err on the side of keeping speech.
+  for (let i = 0; i < limit; i += width) {
+    const end = Math.min(i + width, limit);
+    for (const channel of data) {
+      let energy = 0;
+      for (let j = i; j < end; j++) energy += channel[j] ** 2;
+      if (energy >= threshold ** 2 * (end - i)) return i < 2 * guard ? 0 : i - guard;
+    }
+  }
+  return 0;
+}
+
+// Run in parallel with the native encoder. Some devices return an empty or
+// silent file for a quick press, even when the input graph received speech.
+// Never delay the start of the recorder to download or initialise this module.
+function captureBackup(job, context, input) {
+  const node = job.worklet = new window.AudioWorkletNode(context, 'capture', {
+    channelCount: 1, channelCountMode: 'explicit',
+    processorOptions: { seconds: job.maxSeconds },
+  });
+  job.direct = new Promise(resolve => {
+    node.port.onmessage = ({ data }) => resolve(data);
+    node.onprocessorerror = () => resolve(null);
+  });
+  input.connect(node);
+  // The processor has a silent output. Keep the graph running in WebKit.
+  node.connect(context.destination);
+}
+
+async function finishBackup(job) {
+  if (!job.worklet) return null;
+  // A suspended audio graph must not block a working native recording.
+  let timer;
+  try {
+    return await Promise.race([
+      job.direct,
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), 100); }),
+    ]);
+  } finally { clearTimeout(timer); }
+}
+
+async function newTake(blob, direct, sampleRate, maxSeconds) {
+  const clip = {blob, created: Date.now()};
+  let buffer, peak, recovered = false;
+  try {
+    buffer = await read(clip);
+    peak = signalPeak(buffer);
+  } catch (error) {
+    if (!direct?.length) throw error;
+    recovered = true;
+  }
+  // A nominally non-empty codec packet can still contain only residual
+  // noise. Prefer the safety copy only when the difference is substantial.
+  if (!recovered && direct?.some(sample => Math.abs(sample) > peak * 32)) recovered = true;
+  if (recovered) {
+    buffer = new window.AudioBuffer({length: direct.length, numberOfChannels: 1, sampleRate});
+    buffer.copyToChannel(direct, 0);
+    peak = signalPeak(buffer);
+  }
+  const limit = Math.min(buffer.length, Math.floor(maxSeconds * buffer.sampleRate));
+  const start = trimStart(buffer, limit, peak);
+  clip.duration = (limit - start) / buffer.sampleRate;
+  if (recovered || start || limit < buffer.length) {
+    const wav = monoWav(buffer, limit - start, false, 1, start);
+    clip.blob = new Blob([wav], {type: 'audio/wav'});
+    signalPeak(await read(clip));
+  }
+  return clip;
 }
 
 // Reverse the samples first. The media player then stretches that signal
@@ -156,10 +254,23 @@ export async function onlineBytes(clip, reverse = false) {
   return monoWav(buffer, buffer.length, reverse);
 }
 
+function stopTracks(job) {
+  job.stream?.getTracks().forEach(track => {
+    track.onended = null;
+    track.stop();
+  });
+  job.stream = null;
+}
+
 function release(job) {
   clearInterval(job.timer);
   clearTimeout(job.deadline);
   clearTimeout(job.watchdog);
+  if (job.worklet) {
+    job.worklet.port.close();
+    job.worklet.disconnect();
+    job.worklet = null;
+  }
   if (job.media) {
     job.media.onended = job.media.onerror = null;
     job.media.pause();
@@ -177,11 +288,7 @@ function release(job) {
   }
   job.chain?.forEach(node => node.disconnect());
   job.chain = null;
-  job.stream?.getTracks().forEach(track => {
-    track.onended = null;
-    track.stop();
-  });
-  job.stream = null;
+  stopTracks(job);
 }
 
 export class AudioEngine {
@@ -240,20 +347,25 @@ export class AudioEngine {
     if (this.job) this.end(this.job);
   }
 
+  get hasInput() {
+    return this.job?.start != null;
+  }
+
   stop() {
     const job = this.job;
     if (!job || this.state === 'saving') return;
-    if (this.state !== 'recording') {
+    if (job.playback || job.start == null) {
       this.end(job);
       return;
     }
-    clearInterval(job.timer);
+    clearTimeout(job.timer);
     clearTimeout(job.deadline);
     this.update('saving', Math.min(job.maxSeconds, (performance.now() - job.start) / 1000));
     // Keep tracks alive until the recorder delivers its final audio packet.
     job.watchdog = setTimeout(() => {
       this.fail(job, new Error('Aufnahme konnte nicht beendet werden.'));
     }, 5000);
+    try { job.worklet?.port.postMessage('finish'); } catch {}
     try {
       if (job.recorder.state !== 'inactive') job.recorder.stop();
     } catch (error) {
@@ -315,10 +427,22 @@ export class AudioEngine {
         throw new Error('Aufnahme benötigt HTTPS und einen Browser mit Mikrofonzugriff.');
       }
       route('play-and-record');
-      const context = this.getContext();
-      // Unlock during the tap. Permission prompts can outlive user activation.
-      if (context.state !== 'running') context.resume().catch(() => {});
-      const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+      // Start hardware access in the press itself. Playback has stopped, so
+      // prefer unfiltered mono input for quiet sounds and short syllables.
+      const request = navigator.mediaDevices.getUserMedia({audio: {
+        channelCount: {ideal: 1}, latency: {ideal: 0.01},
+        echoCancellation: false, noiseSuppression: false,
+      }});
+      let context, module;
+      try {
+        context = this.getContext();
+        if (context.state !== 'running') context.resume().catch(() => {});
+        if (context.audioWorklet && window.AudioWorkletNode) {
+          module = context.audioWorklet.addModule(new URL('./capture.js', import.meta.url))
+            .then(() => true, () => false);
+        }
+      } catch {} // The native recorder also works without a meter.
+      const stream = await request;
       if (this.job !== job) {
         stream.getTracks().forEach(track => track.stop());
         return;
@@ -329,11 +453,25 @@ export class AudioEngine {
       recorder.ondataavailable = event => {
         if (event.data.size) chunks.push(event.data);
       };
-      recorder.onerror = event => this.fail(job, event.error || new Error('Aufnahme unterbrochen.'));
+      recorder.onerror = event => {
+        if (this.job !== job) return;
+        if (!job.worklet) return this.fail(job, event.error || new Error('Aufnahme unterbrochen.'));
+        // An encoder error can precede its final stop event. Use the raw
+        // signal once and ignore the later, possibly incomplete file.
+        recorder.onstop = null;
+        if (this.state !== 'saving') this.stop();
+        this.save(job, []);
+      };
       recorder.onstop = () => this.save(job, chunks);
-      stream.getAudioTracks().forEach(track => { track.onended = () => {
+      const tracks = stream.getAudioTracks();
+      tracks.forEach(track => { track.onended = () => {
         if (this.job === job) this.stop();
       }; });
+      recorder.start();
+      job.start = performance.now();
+      job.deadline = setTimeout(() => {
+        if (this.job === job) this.stop();
+      }, maxSeconds * 1000);
       const levels = Array(peaksCount).fill(0);
       let analyser, samples;
       try {
@@ -343,28 +481,34 @@ export class AudioEngine {
         samples = new Float32Array(analyser.fftSize);
         input.connect(analyser);
         job.chain = [input, analyser];
+        module?.then(loaded => {
+          if (loaded && this.job === job && this.state !== 'saving') captureBackup(job, context, input);
+        }).catch(() => {}); // The optional safety copy must never block recording.
       } catch {
         analyser = null; // Recording can proceed without a live meter.
       }
-      recorder.start();
-      job.start = performance.now();
-      job.deadline = setTimeout(() => {
-        if (this.job === job) this.stop();
-      }, maxSeconds * 1000);
-      job.timer = setInterval(() => {
-        if (this.job !== job || this.state !== 'recording') return;
-        if (analyser) {
-          analyser.getFloatTimeDomainData(samples);
-          let value = 0;
-          for (const sample of samples) value = Math.max(value, Math.abs(sample));
-          levels.shift();
-          levels.push(Math.min(1, Math.sqrt(value * 1.8)));
-        }
+      // A fulfilled permission request is not proof of microphone input.
+      // Capture immediately, show "Jetzt sprechen" with the first signal,
+      // or after a short settling period for a genuinely quiet room.
+      const tick = () => {
+        if (this.job !== job || this.state === 'saving') return;
         const elapsed = (performance.now() - job.start) / 1000;
         if (elapsed >= maxSeconds) return this.stop();
+        let value = 0;
+        if (analyser) {
+          analyser.getFloatTimeDomainData(samples);
+          for (const sample of samples) value = Math.max(value, Math.abs(sample));
+        }
+        if (this.state === 'starting' && (tracks.every(t => t.muted) || (!value && elapsed < 0.12))) {
+          job.timer = setTimeout(tick, 20);
+          return;
+        }
+        levels.shift();
+        levels.push(Math.min(1, Math.sqrt(value * 1.8)));
         this.update('recording', elapsed, levels.slice());
-      }, 80);
-      this.update('recording', 0, levels.slice());
+        job.timer = setTimeout(tick, 60);
+      };
+      tick();
     } catch (error) {
       this.fail(job, error);
     }
@@ -372,23 +516,17 @@ export class AudioEngine {
 
   async save(job, chunks) {
     if (this.job !== job) return;
+    stopTracks(job);
+    const sampleRate = this.context?.sampleRate;
+    const direct = await finishBackup(job);
+    if (this.job !== job) return;
     release(job);
     this.releaseCapture(job);
     if (this.state !== 'saving') this.update('saving', Math.min(job.maxSeconds, (performance.now() - job.start) / 1000));
     let clip;
     try {
       const type = job.recorder.mimeType || chunks[0]?.type;
-      clip = {blob: new Blob(chunks, {type}), created: Date.now()};
-      const buffer = await read(clip);
-      signalPeak(buffer);
-      clip.duration = buffer.duration;
-      // Timer delays and codec padding must not extend a time-limited take.
-      if (clip.duration > job.maxSeconds) {
-        const frames = Math.floor(job.maxSeconds * buffer.sampleRate);
-        clip.blob = new Blob([monoWav(buffer, frames)], {type: 'audio/wav'});
-        clip.duration = frames / buffer.sampleRate;
-        signalPeak(await read(clip));
-      }
+      clip = await newTake(new Blob(chunks, {type}), direct, sampleRate, job.maxSeconds);
     } catch (error) {
       this.fail(job, error);
       return;
