@@ -9,31 +9,31 @@ Sprich ein Wort oder einen Satz ein. Dein Mitspieler hört die Aufnahme rückwä
 
 ## Stand von v3
 
-**[Hier weiterarbeiten](WEITER.md)** führt zum aktuellen Übergabestand, den geprüften Funktionen und der noch offenen Firebase-Einrichtung.
+Der [Entwicklungszweig](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) ist mit Firebase Spark verbunden. Die [bisherige App](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. [WEITER.md](WEITER.md) trennt die Ergebnisse im echten Projekt von den automatisierten Tests und nennt die offenen Schritte. Die [Spielregeln und Abnahmekriterien](Reverse-Audio-v3-Interview.md) stehen in den Kapiteln 1–8 und 10.
 
-Die [bisherige App](https://northeves.github.io/reverse-audio/) bleibt bis zum Wechsel erreichbar. Dieser Zweig enthält die neue Oberfläche und die Firebase-Anbindung. Die [Interviewdatei](Reverse-Audio-v3-Interview.md) hält die Spielregeln und den damaligen Stand vor der Umsetzung fest.
+### Auf diesem Rechner ausprobieren
 
-Zum Ausprobieren des lokalen Spiels genügt im Projektordner `python3 -m http.server 4173 --bind 127.0.0.1`. Öffne [die lokale Adresse](http://127.0.0.1:4173/). Es ist kein Build nötig. Das Spiel speichert die Aufnahme im jeweiligen Browser. Beim Wechsel auf die bisherige Webadresse bleiben dort vorhandene Aufnahmen im selben Browserprofil erhalten.
+Im Projektordner mit Node.js `node tools/preview.mjs` starten und [Reverse Audio lokal öffnen](http://localhost:4173/reverse-audio/). Ein Build ist nicht nötig. Zum Beenden im Terminal Strg+C drücken. Der Server lauscht nur auf diesem Rechner. Seine Einladungslinks sind auf einem anderen Handy nicht erreichbar.
 
-Solange [firebase-config.js](firebase-config.js) auf `null` steht, bleibt die Online-Funktion abgeschaltet. [Firebase einrichten](FIREBASE.md) erklärt die Konfiguration, Zugriffsregeln, Einrichtung des ersten Administrators und den Test mit zwei Konten. Bei einem Gerätewechsel können bereits abgeholte Aufnahmen fehlen. Der Verlauf und die Wertung bleiben erhalten.
+**Online spielen nutzt das echte Firebase-Projekt.** Im lokalen Modus bleiben die Aufnahmen im jeweiligen Browser. Die Vorschau und GitHub Pages haben getrennten lokalen Speicher. Beim späteren Update an der bisherigen Adresse verwendet die App weiterhin die v2.2-Datenbank. [FIREBASE.md](FIREBASE.md) erklärt die Konfiguration, das Betreiberkonto und den Test mit zwei Konten.
 
-## Tests
+## Automatisierte Tests
 
-Mit Node.js 24 laufen die lokalen Tests über `node --test tests/*.test.mjs`. Ohne Firestore-Emulator wird der Test der Datenbankregeln übersprungen.
-
-Die folgenden Entwicklungstests benötigen zusätzlich Java 21, die Firebase-CLI, das Firebase-Testpaket und Chromium. Alle Konten, Einladungen und Audiodaten für die Tests bleiben in der isolierten Testumgebung. Die Befehle im Projektordner ausführen.
+`node --test tests/*.test.mjs` startet die lokale Testsuite. Ohne Emulatoren überspringt Node die entsprechenden Firebase-Tests. Für die Abholtests wird `fake-indexeddb` benötigt. Getestet mit Node.js 26 und Java 25. Die folgenden Befehle im Projektordner verwenden für Auth und Firestore ausschließlich das lokale Demoprojekt.
 
 ```sh
 npm install --no-save --package-lock=false firebase@13.5.1 @firebase/rules-unit-testing@6.0.0 fake-indexeddb@6.2.9 playwright@1.62.1
 npx playwright install chromium
 npx --yes firebase-tools@16.0.1 emulators:exec --only auth,firestore --project demo-reverse-audio 'node --test tests/*.test.mjs && node --test tests/play.mjs'
+node --test tests/upgrade.mjs
 ```
 
-Der Browsertest öffnet zwei getrennte Profile, prüft die Anmeldung über Testlinks, löst eine Einladung ein und spielt eine Runde mit einem simulierten Mikrofon. Er kontrolliert die gesperrte Wiedergaberichtung, einen Fehlversuch, einen Fast-Treffer, die Lösung und das zurückgesendete Audio.
+Der [Zwei-Spieler-Test](tests/play.mjs) öffnet zwei getrennte Chromium-Profile. Er prüft die Anmeldung über Testlinks, das Einlösen einer Einladung nach einem Neustart, eine Runde mit simuliertem Mikrofon, die gesperrte Wiedergaberichtung, einen Fehlversuch, einen Fast-Treffer, die Lösung und das Rückaudio.
+
+Der [Kacheltest](tests/upgrade.mjs) braucht einen Git-Klon mit dem Commit `726aeed`. Er speichert eine Aufnahme in v2.2, unterbricht das Update, startet den Download erneut und prüft nach dem Wechsel die Offline-Wiedergabe in v3.
 
 ## Vor dem Wechsel auf der bisherigen Adresse
 
-1. Im eigenen Firebase-Projekt die Regeln veröffentlichen und beide Anmeldewege mit derselben bestätigten Adresse prüfen.
+1. Eine vollständige Runde mit zwei echten Konten über eine gemeinsame HTTPS-Testadresse spielen und die Abholung beider Audios im echten Projekt prüfen.
 2. Auf iPhone und Android die Mikrofonfreigabe, Rückkehr aus dem Hintergrund, Ton über den Lautsprecher, installierte Kachel und Offline-Start prüfen.
 3. Bei Änderungen der App-Dateien die Release-Nummer in [sw.js](sw.js) erhöhen. Die Cache-Liste bei neuen Modulen ergänzen. Erst nach erfolgreicher Prüfung den getesteten Stand auf die bisherige Pages-Adresse übernehmen.
-

@@ -26,7 +26,12 @@ test('Spark rules, direction quotas, consent, scoring, recovery and privacy', {s
     host:host.split(':')[0],port:Number(host.split(':')[1]),
     rules:await readFile(new URL('../firestore.rules',import.meta.url),'utf8')
   }});
-  t.after(()=>env.cleanup());
+  // The browser test shares this loopback demo database. A paused signup
+  // or existing player from this suite must not affect its invitations.
+  t.after(async()=>{
+    try { await env.clearFirestore(); }
+    finally { await env.cleanup(); }
+  });
   await env.clearFirestore();
   const context=(uid,provider='google.com',verified=true)=>env.authenticatedContext(uid,
     {email_verified:verified,firebase:{sign_in_provider:provider}}).firestore();

@@ -3,12 +3,17 @@ import { $, bind, button, esc, explain, mem, screen } from './ui.js';
 
 let config, client, startup, failure, pending, stop;
 let onAuth, onLink, onError;
+let finishing = false;
 const emailKey = 'sign-in-email';
+const invitePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // Keep the invitation on the original app path. Never put the address in a link.
-function returnUrl() {
-  const url = new URL(location.pathname, location.origin);
+function activeInvite() {
   const invite = new URL(location.href).searchParams.get('invite');
+  return invitePattern.test(invite) ? invite : null;
+}
+function returnUrl(invite = activeInvite()) {
+  const url = new URL(location.origin + location.pathname);
   if (invite) url.searchParams.set('invite', invite);
   return url.href;
 }
@@ -23,7 +28,12 @@ function checkedLink(raw) {
   } catch {
     throw invalid;
   }
-  const app = (u) => u.origin === location.origin && u.pathname === location.pathname;
+  const scope = new URL('./', location.href);
+  const app = (u) =>
+    !u.username &&
+    !u.password &&
+    u.origin === scope.origin &&
+    (u.pathname === scope.pathname || u.pathname === scope.pathname + 'index.html');
   const hosted = [config.authDomain, config.projectId + '.firebaseapp.com'].some(
     (domain) => url.origin === 'https://' + domain && url.pathname === '/__/auth/action',
   );
@@ -32,11 +42,13 @@ function checkedLink(raw) {
     url.username ||
     url.password ||
     (!app(url) && !hosted) ||
+    ['apiKey', 'mode', 'oobCode', 'continueUrl'].some((key) => params.getAll(key).length > 1) ||
     params.get('apiKey') !== config.apiKey ||
     params.get('mode') !== 'signIn' ||
     !params.get('oobCode')
   )
     throw invalid;
+  const invites = params.getAll('invite');
   if (params.has('continueUrl')) {
     let dest;
     try {
@@ -45,33 +57,49 @@ function checkedLink(raw) {
       throw invalid;
     }
     if (!app(dest)) throw invalid;
+    invites.push(...dest.searchParams.getAll('invite'));
   }
-  const link = new URL(location.pathname, location.origin);
+  if (invites.some((invite) => !invitePattern.test(invite))) throw invalid;
+  const current = activeInvite();
+  if (current) invites.push(current);
+  if (new Set(invites).size > 1)
+    throw Error('Dieser Anmeldelink gehört zu einer anderen Einladung. Öffne die passende Einladung.');
+  const link = new URL(returnUrl(null));
   for (const key of ['mode', 'apiKey', 'oobCode']) link.searchParams.set(key, params.get(key));
   if (!client.isLink(link.href)) throw invalid;
-  return link.href;
+  return { href: link.href, invite: invites[0] };
 }
 
 function listen() {
   stop?.();
-  stop = client.listen((account) => onAuth(account, client));
+  // Firebase may notify the listener before finishLink resolves. Restore the
+  // invitation first so the app always sees it when checking the profile.
+  stop = client.listen((account) => {
+    if (!finishing) onAuth(account, client);
+  });
 }
-async function finish(email, link) {
-  await client.finishLink(email, link);
-  mem.set(emailKey, null);
-  pending = null;
+async function finish(email, { href, invite }) {
+  if (finishing) return;
+  finishing = true;
+  try {
+    await client.finishLink(email, href);
+    if (invite) history.replaceState(history.state, '', returnUrl(invite));
+    mem.set(emailKey, null);
+    pending = null;
+  } finally {
+    finishing = false;
+  }
   listen();
 }
 async function start() {
   failure = null;
   try {
     client = await connect(config);
-    const url = new URL(location.href);
-    if (url.searchParams.get('mode') === 'signIn') {
-      history.replaceState(history.state, '', returnUrl());
+    if (pending?.raw) {
+      const raw = pending.raw;
       pending = {};
       try {
-        pending.link = checkedLink(url.href);
+        pending.link = checkedLink(raw);
         const email = mem.get(emailKey);
         if (email) return await finish(email, pending.link);
       } catch (err) {
@@ -89,6 +117,14 @@ export function boot(options, authChanged, linkReceived, failed) {
   onAuth = authChanged;
   onLink = linkReceived;
   onError = failed;
+  // Strip action codes even when the SDK is offline. Keep the link only in
+  // memory so a connection retry can finish the same sign-in.
+  const url = new URL(location.href);
+  const signingIn = url.searchParams.get('mode') === 'signIn';
+  if (signingIn || url.searchParams.has('oobCode')) {
+    history.replaceState(history.state, '', returnUrl());
+    if (signingIn && config) pending = { raw: url.href };
+  }
   if (config) return (startup = start());
   onAuth(null, null);
 }
@@ -177,41 +213,51 @@ function requestEmail(back) {
   const active = screen(
     'Mit E-Mail anmelden',
     () => login(back),
-    `<form id="signMail" class="panel stack">
+    `<section class="panel stack">
     <h2>Ohne Passwort</h2>
     <p>Du bekommst einen persönlichen Link zur Anmeldung.</p>
-    ${emailField}<button class="primary">Anmeldelink senden</button></form>`,
+    <form id="signMail" class="stack">
+      ${emailField}<button class="primary">Anmeldelink senden</button>
+    </form>
+    ${button('haveLink', 'Ich habe schon einen Anmeldelink', 'link')}</section>`,
   );
   $('#email').value = mem.get(emailKey) || '';
+  bind('haveLink', () => pasteLink(back));
   bind('signMail', async () => {
     const email = $('#email').value.trim();
     await client.sendLink(email, returnUrl());
     mem.set(emailKey, email);
-    if (active()) sent(email, back);
+    if (active()) pasteLink(back, email);
   });
 }
 
-function sent(email, back) {
+function pasteLink(back, sentTo) {
+  const address = $('#email').value.trim();
   screen(
     'Mit E-Mail anmelden',
     () => requestEmail(back),
     `<section class="panel stack">
-    <h2>Schau in dein Postfach</h2>
-    <p>Öffne den Link in der E-Mail an <b>${esc(email)}</b>. Gib ihn niemals weiter.</p>
-    <p class="muted">Spielst du über die Kachel auf deinem Handy? Dann kannst du den Link aus der Mail kopieren und direkt hier einfügen.</p>
+    ${
+      sentTo
+        ? `<h2>Schau in dein Postfach</h2>
+        <p>Öffne den Link in der E-Mail an <b>${esc(sentTo)}</b> oder kopiere ihn direkt hierher.</p>
+        <p>Keine E-Mail im Posteingang? Schau auch im Spamordner nach.</p>`
+        : '<h2>Anmeldelink einfügen</h2><p>Gib die Adresse ein, an die der Link geschickt wurde.</p>'
+    }
+    <p class="muted">Verwende nur deinen eigenen, unbenutzten Link. Gib ihn niemals weiter.</p>
     <form id="pasteLink" class="stack">
+      ${sentTo ? '' : emailField}
       <label for="mailLink">Anmeldelink</label>
       <input id="mailLink" type="url" required autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Link hier einfügen">
       <button class="soft">Hier anmelden</button>
     </form>
-    ${button('newEmail', 'Andere Adresse verwenden', 'link')}</section>`,
+    ${sentTo ? button('newEmail', 'Andere Adresse verwenden', 'link') : ''}</section>`,
   );
+  if (!sentTo) $('#email').value = address;
   bind('pasteLink', async () => {
-    const link = checkedLink($('#mailLink').value);
+    const raw = $('#mailLink').value;
     $('#mailLink').value = '';
-    // The existing listener will deliver this sign-in.
-    await client.finishLink(email, link);
-    mem.set(emailKey, null);
+    await finish(sentTo || $('#email').value.trim(), checkedLink(raw));
   });
   bind('newEmail', () => requestEmail(back));
 }

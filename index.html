@@ -15,10 +15,31 @@
     <title>Reverse Audio</title>
   </head>
   <body>
-    <main id="app"><p class="center muted">Reverse Audio wird geladen …</p></main>
+    <main id="app">
+      <p id="loading" class="center muted">Reverse Audio wird geladen …</p>
+      <section id="incomplete" hidden class="panel stack" role="alert">
+        <h1>Die App ist noch nicht vollständig geladen</h1>
+        <p>Verbinde dich kurz mit dem Internet und lade die App erneut. Deine gespeicherte Runde bleibt erhalten.</p>
+        <button id="retryUpdate" class="primary" type="button">Erneut laden</button>
+      </section>
+    </main>
     <div id="toast" role="status" aria-live="polite"></div>
     <dialog id="dialog" aria-labelledby="modal-heading"></dialog>
     <noscript>Bitte aktiviere JavaScript, um zu spielen.</noscript>
-    <script type="module" src="./app.js"></script>
+    <script>
+      // v2 can cache this page before the new modules arrive. Keep recovery
+      // independent of app.js, Firebase and every external stylesheet.
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+      }
+      document.getElementById('retryUpdate').onclick = () => location.reload();
+      import('./app.js').catch(() => {
+        const panel = document.getElementById('incomplete');
+        if (panel) {
+          document.getElementById('loading').hidden = true;
+          panel.hidden = false;
+        }
+      });
+    </script>
   </body>
 </html>

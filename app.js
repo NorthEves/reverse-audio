@@ -348,9 +348,3 @@ function needsLogin() {
 home();
 if (query().has('invite') || query().get('mode') === 'signIn') online();
 boot(firebaseConfig, authorized, needsLogin, needsLogin);
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker
-    .register('./sw.js', { updateViaCache: 'none' })
-    .then((reg) => reg.update().catch(() => {}))
-    .catch(() => {});
-}

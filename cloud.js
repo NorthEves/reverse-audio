@@ -204,8 +204,16 @@ export function account(f,db,user,authSDK) {
     const batch=f.writeBatch(db);
     batch.delete(ref);
     batch.delete(usage(id,kind));
-    try {await batch.commit();return {clip};}
-    catch {return {clip,retry:true};}
+    // Firestore may queue writes until the network returns. Bound only the
+    // wait for acknowledgement; keep the atomic deletion queued in the SDK.
+    let timer;
+    try {
+      return await Promise.race([
+        batch.commit().then(()=>({clip})),
+        new Promise(resolve=>{timer=setTimeout(()=>resolve({clip,retry:true}),2000);})
+      ]);
+    } catch {return {clip,retry:true};}
+    finally {clearTimeout(timer);}
   }
   // Local taps targeting the same pair are serialized. Separate devices
   // still contend through Firestore transactions and the direction cap.
@@ -323,14 +331,30 @@ export function account(f,db,user,authSDK) {
   return {
     get googleLinked(){return !!user.providerData?.some(p=>p.providerId==='google.com')},
     async linkGoogle(){
-      if(!user.emailVerified||!authSDK)throw Error('Bitte bestätige zuerst deine E-Mail-Adresse.');
+      if(!user.emailVerified||!user.email||!authSDK)throw Error('Bitte bestätige zuerst deine E-Mail-Adresse.');
       const provider=new authSDK.GoogleAuthProvider();
       provider.setCustomParameters({login_hint:user.email});
+      const email=user.email.toLowerCase();
+      const mismatch=Error('Wähle das Google-Konto mit derselben bestätigten E-Mail-Adresse.');
+      // login_hint only suggests an account. Reauthenticate first so a different
+      // Google identity cannot be attached to this profile by a popup selection.
       try{
-        await authSDK.linkWithPopup(user,provider);
+        const result=await authSDK.reauthenticateWithPopup(user,provider);
+        if(result.user.uid!==uid || !result.user.emailVerified || result.user.email?.toLowerCase()!==email)
+          throw mismatch;
+        if(!result.user.providerData.some(p=>p.providerId==='google.com' && p.email?.toLowerCase()===email))
+          throw Error('Google wurde nicht verbunden. Melde dich erneut mit deiner bestätigten Adresse an.');
       }catch(e){
-        if(e.code==='auth/credential-already-in-use'||e.code==='auth/email-already-in-use')
-          throw Error('Dieses Google-Konto wird schon von einem anderen Spielerkonto verwendet.');
+        if(e.code==='auth/user-mismatch')throw mismatch;
+        // Providers without automatic linking require a separate Firebase
+        // credential from this exact popup, never an address typed in the UI.
+        if(e.code==='auth/account-exists-with-different-credential'){
+          const credential=authSDK.GoogleAuthProvider.credentialFromError(e);
+          if(!credential || credential.providerId!=='google.com' ||
+            e.customData?.email?.toLowerCase()!==email)throw mismatch;
+          await authSDK.linkWithCredential(user,credential);
+          return;
+        }
         throw e;
       }
     },

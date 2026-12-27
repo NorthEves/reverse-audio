@@ -86,11 +86,13 @@ async function signIn(page, start, name) {
   if (!(await page.locator('#pasteLink').count())) throw Error(await page.innerText('#toast'));
   const result = await fetch('http://127.0.0.1:9099/emulator/v1/projects/' + projectId + '/oobCodes');
   const { oobCode } = (await result.json()).oobCodes.find((c) => c.email === email);
-  const url = new URL(start);
+  // The emulator issues a local code but does not open a mail app. Cover
+  // both the normal redirect and pasting the hosted link after a restart.
+  const url = start === base ? new URL(start) : new URL('https://' + config.authDomain + '/__/auth/action');
   for (const [k, v] of Object.entries({ mode: 'signIn', apiKey: config.apiKey, oobCode }))
     url.searchParams.set(k, v);
-  await page.goto(url.href);
   if (start === base) {
+    await page.goto(url.href);
     await page.waitForSelector('#refresh');
     const uid = await page.evaluate(
       async (sdk) => (await import(sdk)).getAuth().currentUser.uid,
@@ -106,6 +108,17 @@ async function signIn(page, start, name) {
     );
     assert.ok(admin.ok);
     await page.click('#refresh');
+  } else {
+    url.searchParams.set('continueUrl', start);
+    await page.goto(base);
+    await page.click('#online');
+    await page.click('#emailLogin');
+    await page.click('#haveLink');
+    assert.equal(await page.inputValue('#email'), email);
+    await page.fill('#mailLink', url.href);
+    await page.click('#pasteLink button');
+    await page.waitForSelector('#username');
+    assert.equal(page.url(), start);
   }
   await page.fill('#username', name);
   await page.click('#join .primary');

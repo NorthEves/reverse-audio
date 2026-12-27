@@ -2,6 +2,12 @@
 
 Öffne im integrierten Browser die [Firebase-Konsole für reverse-audio-8336f](https://console.firebase.google.com/project/reverse-audio-8336f/overview). Prüfe die Projekt-ID und den Tarif **Spark**. Für diese App brauchst du nur Authentication und Cloud Firestore. Lass die Abrechnung deaktiviert. GitHub Pages liefert die Web-App aus.
 
+## Stand am 27. Dezember 2026
+
+Die Einrichtung im Projekt ist erledigt. Die Web-App „Reverse Audio“ ist registriert, die SDK-Konfiguration liegt in [firebase-config.js](firebase-config.js) und der Tarif ist Spark. Die Standarddatenbank liegt in Frankfurt. Die veröffentlichte Regelfassung wurde nach dem Neuladen mit der Datei verglichen. Alle vier Einzelfeld-Ausnahmen aus [firestore.indexes.json](firestore.indexes.json) sind gesetzt.
+
+Google und E-Mail-Link ergaben beim echten Test dieselbe UID und dasselbe Spielerprofil. Die Adminansicht, die Registrierungspause und das Wiederöffnen wurden geprüft. Neue Registrierungen sind mit Einladung möglich. Das bestehende Betreiberkonto beibehalten. Die folgenden Schritte dienen als Referenz für spätere Prüfungen.
+
 ## Einmalige Einrichtung
 
 1. **[Web-App](https://console.firebase.google.com/project/reverse-audio-8336f/settings/general)** — Unter **Projekteinstellungen → Allgemein → Meine Apps** die passende Web-App wählen. Fehlt sie, über **App hinzufügen → Web** als „Reverse Audio“ registrieren. Hosting überspringen. Unter **SDK-Einrichtung → Konfiguration** nur das öffentliche Konfigurationsobjekt kopieren. In [firebase-config.js](firebase-config.js) das `null` nach `export const firebaseConfig =` damit ersetzen. Projekt-ID, `apiKey`, `authDomain` und `appId` aus derselben App übernehmen. Keine Dienstkontoschlüssel, Anmelde-Links oder Tokens einchecken.
@@ -21,7 +27,7 @@
 
 - Einen Einladungslink privat teilen. In einem zweiten Browserprofil mit anderer bestätigter Adresse annehmen. Der Link muss danach verbraucht sein. Das zweite Konto darf keine Administration sehen.
 - Aufnahme senden und die Runde auf dem zweiten Gerät öffnen. Nach erfolgreicher lokaler Speicherung muss das Dokument `pairs/{Paar}/rounds/{Runde}/audio/original` verschwinden. Vor dem Lösen nur rückwärts abspielen, dann einen Tipp und die Lösung testen. Verlauf und letzten Aufnahmeversuch auf beiden Seiten prüfen.
-- Mit derselben bestätigten Adresse einmal per Google und einmal per E-Mail-Link anmelden. UID und Spielverlauf müssen erhalten bleiben. Falls nötig, zuerst per Link einsteigen und Google in den Einstellungen verbinden. Öffnet die Mail einen anderen Browser, den unbenutzten Link direkt in der installierten App einfügen.
+- Mit derselben bestätigten Adresse einmal per Google und einmal per E-Mail-Link anmelden. UID und Spielverlauf müssen erhalten bleiben. Falls nötig, zuerst per Link einsteigen und Google in den Einstellungen verbinden. Öffnet die Mail einen anderen Browser, den unbenutzten Link direkt in der installierten App unter **Mit E-Mail anmelden → Ich habe schon einen Anmeldelink** einfügen. Vor einem erneuten Versand im Spamordner nachsehen.
 
 ## Grenzen im Betrieb
 
