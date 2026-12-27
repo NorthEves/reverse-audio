@@ -1,6 +1,6 @@
 # Reverse Audio v3 am Mac fortsetzen
 
-**Stand 27. Dezember 2026 · v3.0.4 im Entwicklungszweig.** [Reverse Audio](https://reverse.peacefulsooth.com/) läuft mit gültigem HTTPS auf Firebase Hosting. Der zuletzt geprüfte Live-Stand ist v3.0.3. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
+**Stand 27. Dezember 2026 · v3.0.4 ist live.** [Reverse Audio](https://reverse.peacefulsooth.com/) läuft mit gültigem HTTPS auf Firebase Hosting. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
 
 ## Änderungen für die iPhone-Kachel
 
@@ -10,9 +10,9 @@
 
 ## Hosting und DNS
 
-- Das klassische Firebase Hosting liefert die 22 App-Dateien aus [58f808e](https://github.com/NorthEves/reverse-audio/commit/58f808ed837a2c37f5589bd18cd34d23cc86d931) aus. Alle Dateien wurden über [die Firebase-Standardadresse](https://reverse-audio-8336f.web.app/) mit dem getesteten Stand verglichen. Der Startbildschirm und die Einstiege in beide Spielmodi wurden dort im Browser geprüft. Die CLI wurde nach diesem einmaligen Upload wieder abgemeldet.
+- Das klassische Firebase Hosting liefert die 22 App-Dateien aus [56f2866](https://github.com/NorthEves/reverse-audio/commit/56f286628701d72e62506d6550bd21f7dd257a7c) aus. Bei der Veröffentlichung von v3.0.4 wurde ausschließlich Hosting aktualisiert. Anschließend wurde die CLI abgemeldet, die leere Kontenliste geprüft und das temporäre Profil entfernt.
 - In der Hetzner-Zone wurde am 27. Dezember gegen 02:17 UTC nur der CNAME für `reverse` auf `reverse-audio-8336f.web.app.` gesetzt. Alle drei autoritativen Nameserver sowie Google und Cloudflare lieferten den richtigen Wert. Hauptdomain und E-Mail-Einträge blieben unverändert.
-- Die Hauptadresse lieferte am 27. Dezember über gültiges HTTPS die Startseite und alle 22 Dateien des Builds aus. Die App öffnete sich im integrierten Browser. Die Domain ist auch in Firebase Authentication hinterlegt.
+- Die Hauptadresse lieferte über gültiges HTTPS die Startseite und alle 22 Dateien des Builds bytegenau aus. Im integrierten Browser zeigte einfaches Neuladen noch die alte Version. Nach Verlassen und erneutem Öffnen zeigte die App in den Einstellungen 3.0.4. Die lokalen Wiedergabetasten und die Online-Anmeldeauswahl waren sichtbar. Die Domain ist auch in Firebase Authentication hinterlegt.
 
 ## Bereits im echten Projekt geprüft
 
@@ -36,7 +36,7 @@
 
 ## Weitere Abnahme
 
-1. v3.0.4 nach Freigabe über [Firebase Hosting](FIREBASE.md#hosting) ausliefern und die Dateien mit dem Build vergleichen. Die bereits installierte Kachel bei aktiver Internetverbindung starten, alle App-Fenster schließen, erneut öffnen und die Version in den Einstellungen prüfen. Die Kachel und ihre Daten behalten. Die erste Google-Anmeldung, den Handylautsprecher und die Wiedergaberichtung vor und nach der Übergabe auf dem iPhone mit Chrome und der Kachel prüfen.
+1. Die bereits installierte Kachel bei aktiver Internetverbindung starten, alle App-Fenster schließen, erneut öffnen und in den Einstellungen auf 3.0.4 prüfen. Die Kachel und ihre Daten behalten. Die erste Google-Anmeldung, den Handylautsprecher und die Wiedergaberichtung vor und nach der Übergabe auf dem iPhone mit Chrome und der Kachel prüfen.
 2. Im echten Projekt ein zweites bestätigtes Konto per Einladung einbinden. Bestätigung, einmalige Einlösung und fehlenden Adminzugriff prüfen. Eine Runde samt Rückaudio spielen. Die lokale Speicherung und das Verschwinden der Serverkopien einschließlich der zugehörigen Verbrauchseinträge prüfen.
 3. Auf iPhone und Android Mikrofon, Loslassen, Zehn-Sekunden-Stopp, Lautsprecher, Hintergrundwechsel, Mail-App, Start über die installierte Kachel und Offline-Betrieb prüfen. Vorhandene Aufnahmen beim Wechsel erhalten. Eine Simulation ersetzt die Geräteabnahme nicht.
 4. Die alte Kachel und lokal gespeicherte Aufnahmen sind an die bisherige Adresse gebunden. Vor Änderungen an GitHub Pages einen Übergang absprechen. Bis dahin bleibt `main` bei `726aeed`. Bei Änderungen an App-Dateien die Release-Nummer in [sw.js](sw.js) erhöhen.
