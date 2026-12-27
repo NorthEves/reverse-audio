@@ -1,48 +1,114 @@
-// The same comparison is used for online guesses and accepted spelling corrections.
-export const clean = text => text.trim().normalize('NFC').replace(/\s+/gu, ' ');
-const normalize = text => clean(text).toLocaleLowerCase('de-DE');
+// The transport bound is per text field. The rules impose no word or guess count.
+export const MAX_TEXT = 500;
+export const MAX_OPEN = 5;
+
+export const clean = text => text.normalize('NFC').trim().replace(/\s+/gu, ' ');
+export const normalize = text => clean(text.replace(/\p{P}/gu, '')).toLocaleLowerCase('de-DE');
+
+// At the first difference, only one edit is still available. Compare the rest
+// once, also allowing a single adjacent transposition (including at the end).
+function oneEdit(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const sameTail = (x, y) => a.slice(x).join('') === b.slice(y).join('');
+  if (a.length > b.length) return sameTail(i + 1, i);
+  if (a.length < b.length) return sameTail(i, i + 1);
+  return sameTail(i + 1, i + 1)
+    || (a[i] === b[i + 1] && a[i + 1] === b[i] && sameTail(i + 2, i + 2));
+}
 
 export function verdict(input, solution) {
-  const guess = Array.from(normalize(input)), answer = Array.from(normalize(solution));
-  if (guess.join('') === answer.join('')) return 'solved';
-  if (answer.length < 5 || Math.abs(answer.length - guess.length) > 1) return 'miss';
-  let i = 0;
-  while (i < answer.length && guess[i] === answer[i]) i++;
-  // Exactly one insertion, deletion, substitution or adjacent transposition.
-  const tail = (a,b) => guess.slice(a).join('') === answer.slice(b).join('');
-  const near = guess.length > answer.length ? tail(i+1,i)
-    : guess.length < answer.length ? tail(i,i+1)
-    : tail(i+1,i+1) || (guess[i] === answer[i+1] && guess[i+1] === answer[i] && tail(i+2,i+2));
-  return near ? 'near' : 'miss';
+  const guess = normalize(input);
+  const target = normalize(solution);
+  if (!guess || !target) return 'miss';
+  if (guess === target) return 'solved';
+  if ((target.match(/\p{L}/gu) || []).length < 5) return 'miss';
+  return oneEdit([...guess], [...target]) ? 'near' : 'miss';
 }
 
-export function changeRound(round, action, typed, uid) {
-  if (round.status !== 'open' || uid !== round.to) throw Error('Dieses Rätsel ist bereits geschlossen oder für jemand anderen bestimmt.');
-  let status = action;
-  const guesses = [...round.guesses];
+// For Firestore the caller appends only the new entry to the guesses
+// subcollection. Previous guesses are never needed to verify the current one.
+export function changeRound(round, action, typed, uid, {missingAudio = false} = {}) {
+  if (!uid || round.status !== 'open' || uid !== round.to) {
+    throw Error('Dieses Rätsel ist bereits geschlossen oder für jemand anderen bestimmt.');
+  }
+  const guesses = [...(round.guesses ?? [])];
   if (action === 'guess') {
-    const guess = clean(typed);
-    if (!guess || guess.length > 80) throw Error('Gib einen Tipp mit 1 bis 80 Zeichen ein.');
-    const result = verdict(guess, round.answer);
-    if (result === 'near') return { near:true };
-    if (guesses.length >= 2000) throw Error('Die Historie ist voll. Du kannst noch auflösen oder abbrechen.');
-    guesses.push(guess);
-    status = result === 'solved' ? 'solved' : 'open';
-  } else if (!['revealed','cancelled'].includes(action)) throw Error('Ungültige Aktion.');
-  return { status, guesses };
+    if (typeof typed !== 'string' || !normalize(typed)) throw Error('Gib einen Tipp ein.');
+    if (typed.length > MAX_TEXT) throw Error(`Dein Tipp darf höchstens ${MAX_TEXT} Zeichen haben.`);
+    const result = verdict(typed, round.answer);
+    guesses.push({text: typed, result});
+    return {status: result === 'solved' ? 'solved' : 'open', guesses};
+  }
+  if (action === 'cancelled' && missingAudio !== true) {
+    throw Error('Nur bei einer fehlenden Aufnahme kannst du die Runde abbrechen.');
+  }
+  if (action !== 'revealed' && action !== 'cancelled') throw Error('Ungültige Aktion.');
+  return {status: action, guesses};
 }
 
-export function slotChange(open, id, add) {
-  if (add && open.length >= 5) throw Error('Ihr habt bereits fünf offene Rätsel. Schließt zuerst eines ab.');
-  if (add === open.includes(id)) throw Error('Der Spielstand hat sich geändert. Bitte aktualisieren.');
-  return add ? [...open,id] : open.filter(value => value !== id);
+export function shareAttempt(status, lastAttempt) {
+  if (status !== 'solved' && status !== 'revealed') return null;
+  return lastAttempt ?? null;
 }
+
+// A and B have independent quotas. Even when closing, the sender of the
+// original puzzle determines the list, regardless of who performs the write.
+export function slotField(pair, senderUid) {
+  if (senderUid && senderUid === pair.a) return 'openA';
+  if (senderUid && senderUid === pair.b) return 'openB';
+  throw Error('Dieses Rätsel gehört zu einer anderen Freundschaft.');
+}
+
+export function slotChange(ids, id, add) {
+  if (add === ids.includes(id)) throw Error('Der Spielstand hat sich geändert. Bitte aktualisieren.');
+  if (add && ids.length >= MAX_OPEN) {
+    throw Error('Du hast bereits fünf offene Rätsel an diesen Freund geschickt.');
+  }
+  return add ? [...ids, id] : ids.filter(value => value !== id);
+}
+
+const guessCount = r => r.count ?? r.guesses?.length ?? 0;
+export const wrongCount = r => r.wrong ?? r.guesses?.filter(g => g.result === 'miss').length ?? 0;
+
+function tally(rounds) {
+  const result = {
+    total: rounds.length, started: 0, open: 0, solved: 0, lost: 0, cancelled: 0,
+    completed: 0, rate: null, lostRate: null, guesses: 0, wrong: 0
+  };
+  for (const r of rounds) {
+    if (r.status === 'cancelled') {
+      result.cancelled++;
+      continue;
+    }
+    const count = guessCount(r);
+    result.guesses += count;
+    result.wrong += wrongCount(r);
+    if (r.status === 'open') {
+      result.open++;
+      // Private recordings do not affect shared stats. The first submitted
+      // text, a win, or giving up counts as having tried the puzzle.
+      if (count > 0) result.started++;
+    } else if (r.status === 'solved' || r.status === 'revealed') {
+      result.started++;
+      result.completed++;
+      if (r.status === 'solved') result.solved++;
+      else result.lost++;
+    }
+  }
+  if (result.completed) {
+    result.rate = Math.round(100 * result.solved / result.completed);
+    result.lostRate = 100 - result.rate;
+  }
+  return result;
+}
+
+// Pass the history of one friendship. "lost" in the sent column means the
+// recipient gave up; it is never credited to the sender as a win.
 export function summary(rounds, uid) {
-  const mine = rounds.filter(r => r.to === uid);
-  const completed = mine.filter(r => ['solved','revealed'].includes(r.status));
   return {
-    solved: completed.filter(r=>r.status==='solved').length,
-    completed: completed.length,
-    guesses: completed.reduce((n,r)=>n+r.guesses.length,0)
+    received: tally(rounds.filter(r => r.to === uid)),
+    sent: tally(rounds.filter(r => r.from === uid))
   };
 }

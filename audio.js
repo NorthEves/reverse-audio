@@ -1,8 +1,13 @@
-// Device recordings stay in their native format. Only outgoing clips become WAV.
+// Device recordings stay native unless codec padding must be trimmed.
+export const MAX_SECONDS = 10;
 const decoded = new WeakMap();
 const peaksCount = 48;
 const sendRate = 16000;
-const maxBytes = 899999;
+const speeds = [0.5, 0.75, 1];
+
+function assertSpeed(speed) {
+  if (!speeds.includes(speed)) throw new RangeError('Ungültiges Wiedergabetempo.');
+}
 
 function route(type) {
   try {
@@ -10,6 +15,12 @@ function route(type) {
   } catch {
     // Optional on Safari. Other browsers select the route automatically.
   }
+}
+
+function restorePlayback() {
+  // Reset the recording route before playing through the phone speaker.
+  route('auto');
+  route('playback');
 }
 
 async function decode(blob, rate, context) {
@@ -61,7 +72,7 @@ export async function peaks(clip, n = peaksCount) {
   return values.map(v => Math.sqrt(v / peak));
 }
 
-function monoWav(buffer, frames = buffer.length) {
+function monoWav(buffer, frames = buffer.length, reverse = false) {
   const data = channels(buffer);
   const rate = buffer.sampleRate;
   const bytes = new Uint8Array(44 + 2 * frames);
@@ -83,20 +94,23 @@ function monoWav(buffer, frames = buffer.length) {
   view.setUint32(40, bytes.length - 44, true);
   for (let i = 0; i < frames; i++) {
     let mix = 0;
-    for (const samples of data) mix += samples[i];
+    const position = reverse ? frames - 1 - i : i;
+    for (const samples of data) mix += samples[position];
     const sample = Math.max(-1, Math.min(1, mix / data.length));
     view.setInt16(44 + i * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
   }
   return bytes;
 }
 
-export async function onlineBytes(clip) {
+// Reverse only the PCM frames of a puzzle, leaving its header intact. The
+// private original on the sender's device remains available for preview.
+export async function onlineBytes(clip, reverse = false) {
   // The decoder resamples before the downmix, including WebM and iPhone AAC.
   const buffer = await decode(clip?.blob, sendRate);
-  if (44 + buffer.length * 2 > maxBytes) {
+  if (buffer.length > sendRate * MAX_SECONDS) {
     throw new Error('Aufnahme zu lang. Bitte nimm eine kürzere Nachricht auf.');
   }
-  return monoWav(buffer);
+  return monoWav(buffer, buffer.length, reverse);
 }
 
 function playbackChain(context, buffer, reverse) {
@@ -135,15 +149,24 @@ function release(job) {
   clearInterval(job.timer);
   clearTimeout(job.deadline);
   clearTimeout(job.watchdog);
+  if (job.recorder) {
+    // Cancel can race the final chunk and onstop, including during decoding.
+    job.recorder.ondataavailable = job.recorder.onerror = job.recorder.onstop = null;
+    if (job.recorder.state !== 'inactive') {
+      try { job.recorder.stop(); } catch {}
+    }
+  }
   if (job.source) {
     job.source.onended = null;
     try { job.source.stop(); } catch {}
   }
   job.chain?.forEach(node => node.disconnect());
+  job.chain = null;
   job.stream?.getTracks().forEach(track => {
     track.onended = null;
     track.stop();
   });
+  job.stream = null;
 }
 
 export class AudioEngine {
@@ -176,7 +199,7 @@ export class AudioEngine {
     if (this.job !== job) return;
     this.job = null;
     release(job);
-    route('playback');
+    restorePlayback();
     this.update('idle');
   }
 
@@ -184,6 +207,10 @@ export class AudioEngine {
     if (this.job !== job) return;
     this.end(job);
     this.onFinish(null, error);
+  }
+
+  cancel() {
+    if (this.job) this.end(this.job);
   }
 
   stop() {
@@ -195,7 +222,7 @@ export class AudioEngine {
     }
     clearInterval(job.timer);
     clearTimeout(job.deadline);
-    this.update('saving', (performance.now() - job.start) / 1000);
+    this.update('saving', Math.min(job.maxSeconds, (performance.now() - job.start) / 1000));
     // Keep tracks alive until the recorder delivers its final audio packet.
     job.watchdog = setTimeout(() => {
       this.fail(job, new Error('Aufnahme konnte nicht beendet werden.'));
@@ -207,13 +234,32 @@ export class AudioEngine {
     }
   }
 
-  async play(clip, reverse = false) {
-    if (this.state === 'playing') this.stop();
+  // The UI's time and waveform follow the source, also across tempo changes.
+  position(job) {
+    const progress = job.offset + (this.context.currentTime - job.at) * job.speed;
+    return Math.min(job.source.buffer.duration, Math.max(0, progress));
+  }
+
+  setSpeed(speed) {
+    assertSpeed(speed);
+    const job = this.job;
+    if (!job?.playback) return;
+    if (job.source) {
+      job.offset = this.position(job);
+      job.at = this.context.currentTime;
+      job.source.playbackRate.value = speed;
+    }
+    job.speed = speed;
+  }
+
+  async play(clip, reverse = false, speed = 1) {
+    assertSpeed(speed);
+    if (this.job?.playback) this.cancel();
     if (this.state !== 'idle') return;
-    const job = this.job = {};
+    const job = this.job = {playback: true, speed, offset: 0};
     this.update('starting');
     try {
-      route('playback');
+      restorePlayback();
       const context = this.getContext();
       if (context.state !== 'running') await context.resume();
       if (this.job !== job) return;
@@ -221,10 +267,11 @@ export class AudioEngine {
       if (this.job !== job) return;
       Object.assign(job, playbackChain(context, buffer, reverse));
       job.source.onended = () => this.end(job);
-      const start = context.currentTime;
+      job.source.playbackRate.value = job.speed;
+      job.at = context.currentTime;
       job.source.start();
       job.timer = setInterval(() => {
-        if (this.job === job) this.update('playing', context.currentTime - start, job.levels);
+        if (this.job === job) this.update('playing', this.position(job), job.levels);
       }, 80);
       this.update('playing', 0, job.levels);
     } catch (error) {
@@ -234,9 +281,11 @@ export class AudioEngine {
     }
   }
 
-  async record(maxSeconds = 0) {
-    if (this.state === 'playing') this.stop();
+  async record(maxSeconds = MAX_SECONDS) {
+    if (this.job?.playback) this.cancel();
     if (this.state !== 'idle') return;
+    maxSeconds = Number.isFinite(maxSeconds) && maxSeconds > 0
+      ? Math.min(MAX_SECONDS, maxSeconds) : MAX_SECONDS;
     const job = this.job = {maxSeconds};
     this.update('starting');
     try {
@@ -277,11 +326,9 @@ export class AudioEngine {
       }
       recorder.start();
       job.start = performance.now();
-      if (maxSeconds > 0) {
-        job.deadline = setTimeout(() => {
-          if (this.job === job) this.stop();
-        }, maxSeconds * 1000);
-      }
+      job.deadline = setTimeout(() => {
+        if (this.job === job) this.stop();
+      }, maxSeconds * 1000);
       job.timer = setInterval(() => {
         if (this.job !== job || this.state !== 'recording') return;
         if (analyser) {
@@ -291,7 +338,9 @@ export class AudioEngine {
           levels.shift();
           levels.push(Math.min(1, Math.sqrt(value * 1.8)));
         }
-        this.update('recording', (performance.now() - job.start) / 1000, levels.slice());
+        const elapsed = (performance.now() - job.start) / 1000;
+        if (elapsed >= maxSeconds) return this.stop();
+        this.update('recording', elapsed, levels.slice());
       }, 80);
       this.update('recording', 0, levels.slice());
     } catch (error) {
@@ -302,8 +351,8 @@ export class AudioEngine {
   async save(job, chunks) {
     if (this.job !== job) return;
     release(job);
-    route('playback');
-    if (this.state !== 'saving') this.update('saving', (performance.now() - job.start) / 1000);
+    restorePlayback();
+    if (this.state !== 'saving') this.update('saving', Math.min(job.maxSeconds, (performance.now() - job.start) / 1000));
     let clip;
     try {
       const type = job.recorder.mimeType || chunks[0]?.type;
@@ -311,7 +360,7 @@ export class AudioEngine {
       const buffer = await read(clip, this.context);
       clip.duration = buffer.duration;
       // Timer delays and codec padding must not extend a time-limited take.
-      if (job.maxSeconds > 0 && clip.duration > job.maxSeconds) {
+      if (clip.duration > job.maxSeconds) {
         const frames = Math.floor(job.maxSeconds * buffer.sampleRate);
         clip.blob = new Blob([monoWav(buffer, frames)], {type: 'audio/wav'});
         clip.duration = frames / buffer.sampleRate;

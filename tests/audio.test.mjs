@@ -1,10 +1,10 @@
-import { AudioEngine, peaks, onlineBytes } from '../audio.js';
+import { AudioEngine, peaks, onlineBytes, MAX_SECONDS } from '../audio.js';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 
 class Node {
   constructor() {
-    Object.assign(this,{gain:{},threshold:{},knee:{},ratio:{},attack:{},release:{}});
+    Object.assign(this,{gain:{},threshold:{},knee:{},ratio:{},attack:{},release:{},playbackRate:{value:1}});
   }
   connect(node) { return node; }
   disconnect() {}
@@ -47,8 +47,8 @@ class Recorder {
   stop(){
     this.state='inactive';
     queueMicrotask(()=>{
-      this.ondataavailable({data:new Blob(['1'])});
-      this.onstop();
+      this.ondataavailable?.({data:new Blob([String(this.seconds ?? 1)])});
+      this.onstop?.();
     });
   }
 }
@@ -66,9 +66,11 @@ navigator.mediaDevices={getUserMedia:async()=>{const stream=new Stream();active.
 navigator.audioSession={type:'auto'};
 
 const state=[], completions=[];
+let lastPosition=0;
 let maxV=0;
 const engine=new AudioEngine((name,time,levels)=>{
   if(state.at(-1)!==name) state.push(name);
+  if(name==='playing') lastPosition=time;
   if(levels){assert.equal(levels.length,48);maxV=Math.max(maxV,...levels);}
 },(clip,error)=>completions.push({clip,error}));
 await engine.record();
@@ -91,9 +93,19 @@ assert.equal(levels[0],1);
 assert.equal(levels.at(-1),0.5);
 await engine.play(clip,false);
 const original=engine.job.source.buffer.getChannelData(0).slice();
-await engine.play(clip,true);
+await engine.play(clip,true,0.5);
+assert.equal(engine.job.source.playbackRate.value,0.5);
 const reversed=engine.job.source.buffer.getChannelData(0);
 assert.deepEqual(reversed,original.slice().reverse());
+engine.context.currentTime=0.5;
+engine.setSpeed(0.75);
+assert.equal(engine.job.source.playbackRate.value,0.75);
+engine.context.currentTime=1;
+await delay(100);
+assert.equal(lastPosition,0.625);
+assert.throws(()=>engine.setSpeed(0), RangeError);
+assert.equal(engine.job.source.playbackRate.value,0.75);
+engine.setSpeed(1);
 engine.job.source.onended();
 assert.equal(engine.state,'idle');
 await engine.play(clip,false);
@@ -102,8 +114,9 @@ engine.stop();
 console.log('PASS pagehide, idempotent stop, peaks, playback, reverse of all '+original.length+' samples, original preserved');
 
 const asClip=s=>({blob:new Blob([String(s)])});
-const data=await onlineBytes(asClip(20));
-assert.equal(data.length,640044);
+assert.equal(MAX_SECONDS,10);
+const data=await onlineBytes(asClip(10));
+assert.equal(data.length,320044);
 const view=new DataView(data.buffer);
 const text=(start,size)=>new TextDecoder().decode(data.slice(start,start+size));
 assert.equal(text(0,4),'RIFF');
@@ -116,11 +129,14 @@ assert.equal(view.getUint32(24,true),16000);
 assert.equal(view.getUint16(34,true),16);
 assert.equal(view.getUint32(40,true),data.length-44);
 assert.deepEqual([44,46,48,50,52].map(i=>view.getInt16(i,true)),[32767,-32768,16384,16384,-16384]);
-await assert.rejects(onlineBytes(asClip(30)),/zu lang/);
-assert.ok((await onlineBytes(asClip(28))).length<900000);
+const backwards=await onlineBytes(asClip(10),true);
+assert.deepEqual(backwards.slice(0,44),data.slice(0,44));
+assert.deepEqual(new Int16Array(backwards.buffer,44),new Int16Array(data.buffer,44).slice().reverse());
+await assert.rejects(onlineBytes(asClip(10.01)),/zu lang/);
+await assert.rejects(onlineBytes(asClip(11),true),/zu lang/);
 await assert.rejects(engine.play(asClip('bad')),/Invalid/);
 assert.equal(engine.state,'idle');
-console.log('PASS 20 s (640044 bytes), 28 s under 900 kB, 30 s rejected, mono PCM16, invalid clip');
+console.log('PASS tempo changes track position, reversed puzzle and regular attempt, 10 s (320044 bytes), invalid clip');
 
 await engine.record(0.1);
 await delay(130);
@@ -133,11 +149,29 @@ assert.equal(completions.length,3);
 const pending=engine.record();
 engine.stop();
 await pending;
+for(const limit of [undefined,0,20,NaN]) {
+  await engine.record(limit);
+  assert.equal(engine.job.maxSeconds,10);
+  engine.cancel();
+  await delay(1);
+  assert.equal(engine.state,'idle');
+}
+await engine.record();
+engine.stop();
+engine.cancel();
+await delay(1);
+assert.equal(completions.length,3,'discarded clip must not replace the previous attempt');
+await engine.record(60);
+engine.job.recorder.seconds=10.05;
+engine.stop();
+await delay(10);
+assert.equal(completions[3].clip.duration,10);
+assert.equal(completions[3].clip.blob.size,2*48000*10+44);
 assert.ok(active.every(s=>!s.active));
 navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError');};
 await engine.record();
-assert.equal(completions.length,4);
-assert.equal(completions[3].error.name,'NotAllowedError');
+assert.equal(completions.length,5);
+assert.equal(completions[4].error.name,'NotAllowedError');
 assert.equal(engine.state,'idle');
 engine.destroy();
 console.log('PASS auto-stop, time limit, track ended, late permission cancellation, permission denial');
