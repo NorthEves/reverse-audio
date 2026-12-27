@@ -1,0 +1,220 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // All other operations, including client creation of admin flags, stay denied.
+    function uid() { return request.auth.uid; }
+    function google() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && uid().matches('[A-Za-z0-9_-]{1,128}');
+    }
+    function admin() {
+      return exists(/databases/$(database)/documents/admins/$(uid()));
+    }
+    function text(value, limitSize) {
+      return value is string && value.size() <= limitSize && value.trim().size() > 0;
+    }
+    function validCode(code) {
+      return code is string && code.matches('[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}');
+    }
+    function playerPath(id) {
+      return /databases/$(database)/documents/players/$(id);
+    }
+    function friendPath(id, other) {
+      return /databases/$(database)/documents/players/$(id)/friends/$(other);
+    }
+    function invitePath(code) {
+      return /databases/$(database)/documents/invites/$(code);
+    }
+    function redeeming(code, by) {
+      let before = get(invitePath(code)).data;
+      return before.by == by && before.usedBy == '' && by != uid()
+        && getAfter(invitePath(code)).data.usedBy == uid();
+    }
+    match /admins/{id} {
+      allow get: if google() && id == uid();
+    }
+
+    match /players/{id} {
+      function validProfile(p) {
+        return p.keys().hasOnly(['name','created','invite','invitedBy'])
+          && text(p.name, 32) && p.created == request.time
+          && ((p.invite == '' && p.invitedBy == '' && admin())
+            || (validCode(p.invite) && redeeming(p.invite, p.invitedBy)));
+      }
+      allow get: if google() && (id == uid() || exists(friendPath(uid(), id)) || admin());
+      allow list: if google() && admin();
+      allow create: if google() && id == uid() && validProfile(request.resource.data);
+
+      match /friends/{other} {
+        function joining(link) {
+          let by = id == uid() ? other : id;
+          return (id == uid() || other == uid()) && by != uid()
+            && link.keys().hasOnly(['since','invite']) && link.since == request.time
+            && validCode(link.invite) && redeeming(link.invite, by);
+        }
+        allow get, list: if google() && id == uid();
+        allow create: if google() && joining(request.resource.data);
+      }
+    }
+
+    match /invites/{code} {
+      // Only the intended redemption batch can consume a one-time invitation.
+      function completeClaim(by) {
+        return by != uid() && !exists(friendPath(uid(), by))
+          && existsAfter(playerPath(uid()))
+          && (exists(playerPath(uid())) || getAfter(playerPath(uid())).data.invite == code)
+          && getAfter(friendPath(uid(), by)).data.invite == code
+          && getAfter(friendPath(by, uid())).data.invite == code;
+      }
+      allow get: if google() && validCode(code);
+      allow create: if google() && validCode(code) && exists(playerPath(uid()))
+        && request.resource.data == {'by': uid(), 'created': request.time, 'usedBy': ''};
+      allow update: if google() && validCode(code) && resource.data.usedBy == ''
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy'])
+        && request.resource.data.usedBy == uid() && completeClaim(resource.data.by);
+    }
+
+    function validId(id) {
+      return id is string && (id.matches('[A-Za-z0-9]{20}') || validCode(id));
+    }
+    function participant(pairId) {
+      return pairId is string && pairId.matches('[A-Za-z0-9_-]{1,128}~[A-Za-z0-9_-]{1,128}')
+        && uid() in pairId.split('~');
+    }
+    function pairPath(pairId) {
+      return /databases/$(database)/documents/pairs/$(pairId);
+    }
+    function roundPath(pairId, rid) {
+      return /databases/$(database)/documents/pairs/$(pairId)/rounds/$(rid);
+    }
+    function clipPath(pairId, rid, kind) {
+      return /databases/$(database)/documents/pairs/$(pairId)/rounds/$(rid)/audio/$(kind);
+    }
+    function meterPath(rid, kind) {
+      return /databases/$(database)/documents/usage/$(rid + '~' + kind);
+    }
+
+    match /pairs/{pairId} {
+      // The sorted pair ID and the reciprocal friend links are immutable.
+      function validPair(p) {
+        return p.keys().hasOnly(['a','b','last','open'])
+          && p.a is string && p.b is string && p.a < p.b
+          && pairId == p.a + '~' + p.b
+          && exists(friendPath(uid(), uid() == p.a ? p.b : p.a));
+      }
+      // A single write can add/remove exactly one slot. Both sides of the
+      // invariant are checked, so writes outside the app cannot bypass the cap.
+      function slotChange(old, p) {
+        let path = roundPath(pairId, p.last);
+        return p.open is list && p.open.size() <= 5 && validId(p.last)
+          && ((p.open == old.concat([p.last]) && !exists(path)
+                && getAfter(path).data.status == 'open')
+            || (p.last in old && p.open == old.removeAll([p.last])
+                && get(path).data.status == 'open'
+                && getAfter(path).data.status in ['solved','revealed','cancelled']));
+      }
+      function initialSlots(p) {
+        return (p.open == [] && p.last == '') || slotChange([], p);
+      }
+      allow get: if google() && participant(pairId);
+      allow create: if google() && participant(pairId) && validPair(request.resource.data)
+        && initialSlots(request.resource.data);
+      allow update: if google() && participant(pairId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['last','open'])
+        && slotChange(resource.data.open, request.resource.data);
+
+      match /rounds/{rid} {
+        function slotAfter(open) {
+          let pair = getAfter(pairPath(pairId)).data;
+          return pair.last == rid && ((rid in pair.open) == open);
+        }
+        function newRound(r) {
+          return r.keys().hasOnly(['from','to','created','status','answer','guesses','closed'])
+            && r.from == uid() && r.to is string
+            && (pairId == r.from + '~' + r.to || pairId == r.to + '~' + r.from)
+            && r.created == request.time && r.status == 'open'
+            && text(r.answer, 80) && r.guesses == [] && r.closed == null
+            && slotAfter(true) && existsAfter(clipPath(pairId, rid, 'original'));
+        }
+        function guessed(before, after) {
+          let n = before.guesses.size();
+          return after.guesses is list && n < 2000 && after.guesses.size() == n + 1
+            && text(after.guesses[n], 80)
+            && after.guesses == before.guesses.concat([after.guesses[n]]);
+        }
+        function recipientChange(before, after) {
+          return uid() == before.to && before.status == 'open'
+            && after.diff(before).affectedKeys().hasOnly(['guesses','status','closed'])
+            && ((after.status == 'open' && after.closed == null && guessed(before, after))
+              || (after.closed == request.time && slotAfter(false)
+                && ((after.status == 'solved' && guessed(before, after))
+                  || (after.status in ['cancelled','revealed'] && after.guesses == before.guesses))));
+        }
+        function creatorChange(before, after) {
+          return uid() == before.from
+            && after.diff(before).affectedKeys().hasOnly(['answer','status'])
+            && text(after.answer, 80)
+            && (after.status == before.status
+              || (before.status == 'revealed' && after.status == 'solved'));
+        }
+        allow get, list: if google() && participant(pairId);
+        allow create: if google() && participant(pairId) && validId(rid)
+          && newRound(request.resource.data);
+        allow update: if google() && participant(pairId)
+          && (recipientChange(resource.data, request.resource.data)
+            || creatorChange(resource.data, request.resource.data));
+
+        match /audio/{kind} {
+          function receive(r) {
+            return (kind == 'original' && uid() == r.to)
+              || (kind == 'attempt' && uid() == r.from);
+          }
+          function sendInTransition() {
+            let path = roundPath(pairId, rid);
+            let nextRound = getAfter(path).data;
+            return (kind == 'original' && nextRound.from == uid() && !exists(path))
+              || (kind == 'attempt' && nextRound.to == uid()
+                && nextRound.status in ['solved', 'revealed'] && get(path).data.status == 'open');
+          }
+          function metered(clip) {
+            let path = meterPath(rid, kind);
+            return clip.keys().hasOnly(['data']) && clip.data is bytes
+              && clip.data.size() > 0 && clip.data.size() <= 900000
+              && !exists(path) && getAfter(path).data ==
+                {'pair': pairId, 'round': rid, 'kind': kind, 'bytes': clip.data.size()};
+          }
+          function mayRemove(r) {
+            return receive(r) || (kind == 'original' && r.status == 'cancelled' && uid() == r.from);
+          }
+          allow get: if google() && participant(pairId) && receive(get(roundPath(pairId, rid)).data);
+          allow create: if google() && participant(pairId) && validId(rid)
+            && sendInTransition() && metered(request.resource.data);
+          allow delete: if google() && participant(pairId) && mayRemove(get(roundPath(pairId, rid)).data)
+            && !existsAfter(meterPath(rid, kind));
+        }
+      }
+    }
+
+    // Admins may inspect transfer identifiers and sizes, never the audio via this path.
+    // The corresponding audio write/deletion must pass its own rules as well.
+    match /usage/{key} {
+      function validMeter(m) {
+        return m.bytes is int && participant(m.pair) && validId(m.round)
+          && m.kind in ['original','attempt']
+          && key == m.round + '~' + m.kind;
+      }
+      function newClip(m) {
+        let path = clipPath(m.pair, m.round, m.kind);
+        return !exists(path) && existsAfter(path);
+      }
+      function removedClip(m) {
+        let path = clipPath(m.pair, m.round, m.kind);
+        return exists(path) && !existsAfter(path);
+      }
+      allow get, list: if google() && admin();
+      allow create: if google() && validMeter(request.resource.data) && newClip(request.resource.data);
+      allow delete: if google() && validMeter(resource.data) && removedClip(resource.data);
+    }
+  }
+}
