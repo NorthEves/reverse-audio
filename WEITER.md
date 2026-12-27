@@ -1,8 +1,8 @@
 # Reverse Audio v3 am Mac fortsetzen
 
-**Stand 27. Dezember 2026 · v3.0.4 ist live.** [Reverse Audio](https://reverse.peacefulsooth.com/) läuft mit gültigem HTTPS auf Firebase Hosting. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
+**Stand 27. Dezember 2026 · v3.0.5 ist live.** [Reverse Audio](https://reverse.peacefulsooth.com/) läuft mit gültigem HTTPS auf Firebase Hosting. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
 
-## Vorbereitet für v3.0.5
+## Tonhöhe und Einladungen in v3.0.5
 
 - Der gemeinsame Player für lokale und Online-Runden erhält bei 0,5× und 0,75× die Tonhöhe. Für die Rückwärtswiedergabe dreht er zuerst die Audiodaten um. Das gespeicherte Original und die an den Mitspieler gesendeten Dateien bleiben unverändert. Beim Tempowechsel mitten im Abspielen gab es im WebKit-Test eine kurze Pause von 0,23 bis 0,26 Sekunden.
 - Für Einladungen verwendet die App den beim Anmelden geladenen Spielernamen und schreibt die Einladung direkt mit einer Firestore-Transaktion ohne Lesezugriff. Die Regeln prüfen weiter den Namen und die einmalige Einlösung. Beim erneuten Öffnen während der Wartezeit wird dieselbe Anfrage genutzt. Der Link erscheint erst nach Bestätigung. Bei unklarer Serverantwort prüft die App anhand desselben Codes, ob die Einladung gespeichert und noch offen ist.
@@ -16,9 +16,9 @@
 
 ## Hosting und DNS
 
-- Das klassische Firebase Hosting liefert die 22 App-Dateien aus [56f2866](https://github.com/NorthEves/reverse-audio/commit/56f286628701d72e62506d6550bd21f7dd257a7c) aus. Bei der Veröffentlichung von v3.0.4 wurde ausschließlich Hosting aktualisiert. Anschließend wurde die CLI abgemeldet, die leere Kontenliste geprüft und das temporäre Profil entfernt.
+- Das klassische Firebase Hosting liefert die 22 App-Dateien aus [0c1cbaf](https://github.com/NorthEves/reverse-audio/commit/0c1cbaf370b99e72dc4f1f6b810e862237cef21f) aus. Bei der Veröffentlichung von v3.0.5 wurde ausschließlich Hosting aktualisiert. Anschließend wurde die CLI abgemeldet, die leere Kontenliste geprüft und das temporäre Profil entfernt.
 - In der Hetzner-Zone wurde am 27. Dezember gegen 02:17 UTC nur der CNAME für `reverse` auf `reverse-audio-8336f.web.app.` gesetzt. Alle drei autoritativen Nameserver sowie Google und Cloudflare lieferten den richtigen Wert. Hauptdomain und E-Mail-Einträge blieben unverändert.
-- Die Hauptadresse lieferte über gültiges HTTPS die Startseite und alle 22 Dateien des Builds bytegenau aus. Im integrierten Browser zeigte einfaches Neuladen noch die alte Version. Nach Verlassen und erneutem Öffnen zeigte die App in den Einstellungen 3.0.4. Die lokalen Wiedergabetasten und die Online-Anmeldeauswahl waren sichtbar. Die Domain ist auch in Firebase Authentication hinterlegt.
+- Die Hauptadresse lieferte über gültiges HTTPS die Startseite und alle 22 Dateien des Builds bytegenau aus. Im integrierten Browser zeigte einfaches Neuladen noch 3.0.4. Nach Verlassen und erneutem Öffnen zeigte die App in den Einstellungen 3.0.5. Die Spielauswahl war erreichbar. Die Domain ist auch in Firebase Authentication hinterlegt.
 
 ## Bereits im echten Projekt geprüft
 
@@ -42,7 +42,7 @@
 
 ## Weitere Abnahme
 
-1. Die bereits installierte Kachel bei aktiver Internetverbindung starten, alle App-Fenster schließen, erneut öffnen und in den Einstellungen auf 3.0.4 prüfen. Die Kachel und ihre Daten behalten. Die erste Google-Anmeldung, den Handylautsprecher und die Wiedergaberichtung vor und nach der Übergabe auf dem iPhone mit Chrome und der Kachel prüfen.
+1. Die bereits installierte Kachel bei aktiver Internetverbindung starten, alle App-Fenster schließen, erneut öffnen und in den Einstellungen auf 3.0.5 prüfen. Die Kachel und ihre Daten behalten. Auf dem iPhone mit Chrome und der Kachel die erste Google-Anmeldung und die Dauer bis zum bestätigten Einladungslink prüfen. Vor und nach der Übergabe über den Lautsprecher auf Tonhöhe, Tempo und Wiedergaberichtung achten.
 2. Im echten Projekt ein zweites bestätigtes Konto per Einladung einbinden. Bestätigung, einmalige Einlösung und fehlenden Adminzugriff prüfen. Eine Runde samt Rückaudio spielen. Die lokale Speicherung und das Verschwinden der Serverkopien einschließlich der zugehörigen Verbrauchseinträge prüfen.
 3. Auf iPhone und Android Mikrofon, Loslassen, Zehn-Sekunden-Stopp, Lautsprecher, Hintergrundwechsel, Mail-App, Start über die installierte Kachel und Offline-Betrieb prüfen. Vorhandene Aufnahmen beim Wechsel erhalten. Eine Simulation ersetzt die Geräteabnahme nicht.
 4. Die alte Kachel und lokal gespeicherte Aufnahmen sind an die bisherige Adresse gebunden. Vor Änderungen an GitHub Pages einen Übergang absprechen. Bis dahin bleibt `main` bei `726aeed`. Bei Änderungen an App-Dateien die Release-Nummer in [sw.js](sw.js) erhöhen.
