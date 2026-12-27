@@ -2,6 +2,12 @@
 
 **Stand 27. Dezember 2026 · v3.0.4 ist live.** [Reverse Audio](https://reverse.peacefulsooth.com/) läuft mit gültigem HTTPS auf Firebase Hosting. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
 
+## Vorbereitet für v3.0.5
+
+- Der gemeinsame Player für lokale und Online-Runden erhält bei 0,5× und 0,75× die Tonhöhe. Für die Rückwärtswiedergabe dreht er zuerst die Audiodaten um. Das gespeicherte Original und die an den Mitspieler gesendeten Dateien bleiben unverändert. Beim Tempowechsel mitten im Abspielen gab es im WebKit-Test eine kurze Pause von 0,23 bis 0,26 Sekunden.
+- Für Einladungen verwendet die App den beim Anmelden geladenen Spielernamen und schreibt die Einladung direkt mit einer Firestore-Transaktion ohne Lesezugriff. Die Regeln prüfen weiter den Namen und die einmalige Einlösung. Beim erneuten Öffnen während der Wartezeit wird dieselbe Anfrage genutzt. Der Link erscheint erst nach Bestätigung. Bei unklarer Serverantwort prüft die App anhand desselben Codes, ob die Einladung gespeichert und noch offen ist.
+- Im lokalen Chromium-Vergleich mit den Firebase-Emulatoren und 250 ms simulierter Netzverzögerung sank die Zeit vom Tippen bis zum bestätigten Link von 812 auf 308 ms (Median von je drei Versuchen). Bei einem zusätzlichen Test mit 15 Sekunden künstlicher Verzögerung für die erste Anfrage an `Write/channel` brauchte die bisherige Version 15,38 Sekunden. Die neue Version nutzt diesen Kanal für die Einladung nicht und brauchte 0,29 Sekunden. Die Ursache der gemeldeten 15–20 Sekunden auf dem iPhone ist damit nicht sicher bestimmt. Dort die Zeit für die erste Einladung nach der Anmeldung und nach Rückkehr aus dem Hintergrund prüfen.
+
 ## Änderungen für die iPhone-Kachel
 
 - Gemeldet wurden stumme Wiedergabe vor und nach „Handy weitergeben“, ein springender Richtungswechsel sowie eine verspätete Google-Anmeldung nach einem Fehler. Die Kachel wurde aus Chrome auf dem iPhone angelegt.
@@ -29,10 +35,10 @@
 
 - Die Anmeldung bewahrt Einladungen auch beim Einfügen eines Mail-Links nach einem Neustart. Anmeldecodes werden vor dem Verbindungsaufbau aus der Adresse entfernt. Die manuelle Google-Verknüpfung prüft die Identität des bestätigten Kontos.
 - Nach geprüfter lokaler Speicherung bleibt ein Clip bei ausstehender Löschbestätigung abspielbar. Eine noch offene Bestätigung wird als solche angezeigt.
-- 50 Tests mit Node.js und lokalen Firebase-Emulatoren bestanden. Dazu gehören die simulierte Google-Bestätigung nach 15 Sekunden, Wiederaufnahme aus dem Hintergrund, Wiedergaberichtung, Offline-Start unter `/`, fünf Plätze pro Richtung, Einladungsrennen, Berechtigungen, Registrierungspause, Löschen nach lokaler Speicherung, Gerätewechsel und Wertung.
+- 53 Tests mit Node.js und lokalen Firebase-Emulatoren bestanden. Dazu gehören die simulierte Google-Bestätigung nach 15 Sekunden, Wiederaufnahme aus dem Hintergrund, Wiedergaberichtung, Offline-Start unter `/`, fünf Plätze pro Richtung, Einladungsrennen, verlorene Bestätigungen, Berechtigungen, Registrierungspause, Löschen nach lokaler Speicherung, Gerätewechsel und Wertung.
 - Drei Chromium-Tests bestanden. Zwei getrennte Profile spielten mit simuliertem Mikrofon und Testlinks jeweils eine Runde unter `/` und unter `/reverse-audio/`. Der dritte Test prüfte das Update vom echten v2.2-Commit unter derselben Adresse. Nach unterbrochenem Download erscheint **Erneut laden**. Nach dem Wiederholen startet v3 offline und spielt die gespeicherte Aufnahme geschützt rückwärts sowie nach Auflösung vorwärts ab.
 
-- Der [Tontest](tests/local-play.mjs) bestand in Chromium und in WebKit mit den Kennungen für Chrome auf dem iPhone und für die Kachel. Er prüft bei reduzierter Bewegung die Tonfolge vor und nach der Übergabe. Im installierten Mac-Chrome brach die Browserverbindung beim längeren Test ab. Eine kurze Tonfolge durchlief alle vier Prüfungen auch dort.
+- Der [Tontest](tests/local-play.mjs) bestand in Chromium und in WebKit mit den Kennungen für Chrome auf dem iPhone und für die Kachel. Er prüft bei reduzierter Bewegung Tonhöhe, Dauer, Tonfolge und Wiedergaberichtung vor und nach der Übergabe. Im installierten Mac-Chrome brach die Browserverbindung beim längeren Test zu v3.0.4 ab. Eine kurze Tonfolge durchlief alle vier Prüfungen auch dort.
 
 ## Weitere Abnahme
 

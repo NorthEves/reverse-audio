@@ -99,7 +99,7 @@ export function friends(account, identity, home, settings, openFriend) {
     button('settings', '', 'circle', 'settings', 'aria-label="Einstellungen"'),
   );
   bind('settings', () => settings(refresh));
-  bind('invite', () => invite(account, refresh));
+  bind('invite', () => invite(account, identity.player.name, refresh));
   bind('addFriend', () => addFriend(account, refresh));
   const list = $('#friends'),
     requests = $('#requests');

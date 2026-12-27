@@ -153,8 +153,11 @@ for (const path of ['/', '/reverse-audio/']) {
       b = await profile(browser, base);
     const suffix = randomUUID().slice(0, 8);
     await signIn(a, base, 'anna' + suffix);
+    const started = performance.now();
     await a.click('#invite');
     const invite = await a.inputValue('#share-url');
+    t.diagnostic('Klick bis zum bestätigten Einladungslink im Emulator: ' +
+      Math.round(performance.now() - started) + ' ms');
     assert.ok(invite.startsWith(base + '?invite='));
     await signIn(b, base, 'ben' + suffix, invite);
     await a.click('#back');

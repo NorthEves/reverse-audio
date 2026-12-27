@@ -92,6 +92,35 @@ export function account(f,db,user,authSDK,isCurrent=()=>true) {
   const usage=(id,kind)=>doc('usage',id+'~'+kind);
   const sound=(pair,id,kind)=>doc('pairs',pair,'rounds',id,'audio',kind);
   const paused=async()=>!!(await read(settings))?.paused;
+  let pendingInvite;
+  async function createInvite(name){
+    if(navigator.onLine===false)throw Error('Für die Einladung brauchst du eine Internetverbindung.');
+    const code=crypto.randomUUID();
+    const ref=doc('invites',code);
+    try {
+      // The immutable name was read at sign-in. Rules verify it on create.
+      // A write-only transaction uses one direct commit, without waiting for
+      // the realtime write stream to connect or drain unrelated writes.
+      await f.runTransaction(db,async tx=>{
+        tx.set(ref,{by:uid,name,usedBy:'',created:stamp()});
+      },{maxAttempts:1});
+    } catch (error) {
+      // A lost response can mask a successful create. Replaying a create
+      // would be an update, which the rules must reject.
+      if(!isCurrent() || !['unavailable','deadline-exceeded','unknown'].includes(error.code))throw error;
+      const saved=await read(ref);
+      if(saved?.by!==uid || saved.name!==name || saved.usedBy!=='')throw error;
+    }
+    if(!isCurrent())throw Error('Das angemeldete Konto hat sich geändert.');
+    return code;
+  }
+  async function invite(name){
+    if(!isCurrent())throw Error('Das angemeldete Konto hat sich geändert.');
+    // Reopening the screen while the request is in flight must not create
+    // two invitations. A subsequent deliberate request gets a fresh code.
+    if(!pendingInvite)pendingInvite=createInvite(checkedName(name)).finally(()=>{pendingInvite=null;});
+    return pendingInvite;
+  }
   async function identity(){
     // On return from Google, Safari can resume before the Firestore connection.
     // Only retry a transient read, never a permission error or a previous UID.
@@ -392,11 +421,7 @@ export function account(f,db,user,authSDK,isCurrent=()=>true) {
     },
     uid,email:user.email,suggestedName:user.displayName?.split(' ')[0]?.replace(/[^A-Za-z0-9_.-]/g,'').slice(0,24)||'',
     identity,
-    async invite(){
-      const code=crypto.randomUUID(),me=await read(self);
-      await f.setDoc(doc('invites',code),{by:uid,name:me.name,usedBy:'',created:stamp()});
-      return code;
-    },
+    invite,
     inviteInfo:code=>read(doc('invites',checkedCode(code))),
     join,request,accept,decline:other=>f.deleteDoc(requestRef(uid,other)),
     watchFriends,watchRequests:(cb,err)=>watch(collection('players',uid,'requests'),cb,err),

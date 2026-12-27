@@ -9,7 +9,7 @@ function retry(host, reason, action) {
   bind('retry', action);
 }
 
-export async function invite(account, back) {
+export async function invite(account, name, back) {
   const active = screen(
     'Freunde einladen',
     back,
@@ -29,7 +29,20 @@ export async function invite(account, back) {
   // activation for navigator.share and may reject it after a network request.
   async function generate() {
     const url = new URL('./', location.href);
-    url.searchParams.set('invite', await account.invite());
+    const pending = document.createElement('small');
+    pending.setAttribute('role', 'status');
+    const timer = setTimeout(() => {
+      if (!active()) return;
+      pending.textContent = 'Warte auf die Bestätigung vom Spielserver …';
+      if (!$('#share-url')) host.replaceChildren();
+      host.append(pending);
+    }, 2500);
+    try {
+      url.searchParams.set('invite', await account.invite(name));
+    } finally {
+      clearTimeout(timer);
+      pending.remove();
+    }
     if (!active()) return;
 
     const data = { title: 'Reverse Audio', text: 'Spiel mit mir Reverse Audio!', url: url.href };
@@ -73,7 +86,7 @@ export async function invite(account, back) {
   try {
     await generate();
   } catch (reason) {
-    if (active()) retry(host, reason, () => invite(account, back));
+    if (active()) retry(host, reason, () => invite(account, name, back));
   }
 }
 

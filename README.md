@@ -4,8 +4,12 @@
 
 Sprich ein Wort oder einen Satz ein. Dein Mitspieler hört die Aufnahme rückwärts, spricht die Laute nach und dreht den eigenen Versuch wieder um.
 
+Mit **0,5×** oder **0,75×** hörst du die Aufnahme langsamer, während die Stimme ihre Tonhöhe behält. Das gilt beim Vorwärts- und Rückwärtshören. Auch während der Wiedergabe kannst du das Tempo wechseln. Gespeichert und verschickt wird die Aufnahme im Originaltempo.
+
 - **Lokal spielen** funktioniert auf einem gemeinsamen Handy. Haltet das Mikrofon gedrückt, lasst zum Stoppen los und gebt das Handy weiter. Nach zehn Sekunden endet die Aufnahme automatisch. Ratet mündlich und vergleicht eure Stimmen beim Auflösen.
 - **Online spielen** verbindet zwei Freunde. Pro Richtung dürfen gleichzeitig fünf Rätsel offen sein. Ihr seht die Tipps und Ergebnisse in eurem Verlauf. Nur der letzte Sprechversuch geht beim Lösen oder Aufgeben zurück, sofern es einen gibt.
+
+Über **Freund einladen** bekommst du einen persönlichen Link, sobald der Server ihn bestätigt hat. Wenn du die Ansicht währenddessen schließt und gleich wieder öffnest, läuft dieselbe Anfrage weiter. Jeder Link ist einmal einlösbar. Mit **Link für eine weitere Person** erhältst du einen neuen Link.
 
 ## Stand von v3
 
@@ -33,7 +37,7 @@ Der [Zwei-Spieler-Test](tests/play.mjs) läuft lokal unter `/` wie auf Firebase 
 
 Der [Kacheltest](tests/upgrade.mjs) braucht einen Git-Klon mit dem Commit `726aeed`. Er speichert eine Aufnahme in v2.2, unterbricht das Update, startet den Download erneut und prüft nach dem Wechsel die Offline-Wiedergabe in v3.
 
-Der [lokale Tontest](tests/local-play.mjs) nimmt zwei Prüftöne auf. Er misst, in welcher Reihenfolge sie vor und nach „Handy weitergeben“ an der Audioausgabe ankommen. Er läuft mit reduzierter Bewegung in Chromium und in WebKit mit den Browserkennungen von Chrome auf dem iPhone und einer installierten Kachel. Das Mikrofon und der Lautsprecher eines echten iPhones müssen separat geprüft werden.
+Der [lokale Tontest](tests/local-play.mjs) nimmt zwei Prüftöne auf. Er misst Tonhöhe, Reihenfolge und Dauer bei allen drei Tempi in beiden Richtungen. Er läuft mit reduzierter Bewegung in Chromium und in WebKit mit den Browserkennungen von Chrome auf dem iPhone und einer installierten Kachel. Das Mikrofon und der Lautsprecher eines echten iPhones müssen separat geprüft werden.
 
 ## Adresse und Hosting
 

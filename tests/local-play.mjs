@@ -27,68 +27,106 @@ function audioProbe(standalone) {
   }
   Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia } });
 
-  // Measure the signal just before output. Mute only the test's own sink.
-  const connect = AudioNode.prototype.connect;
-  function observe(source, path) {
-    const ctx = source.context;
+  // Sample the browser's decoded output after time stretching. Only the
+  // gain after the analyser is muted, so no test tones reach the speakers.
+  const play = HTMLMediaElement.prototype.play;
+  let ctx;
+  HTMLMediaElement.prototype.play = function () {
+    ctx ??= new AudioContext();
+    ctx.resume();
     const meter = ctx.createAnalyser();
+    meter.fftSize = 4096;
     meter.smoothingTimeConstant = 0;
     const silent = ctx.createGain();
     silent.gain.value = 0;
-    connect.call(source, meter);
-    connect.call(meter, silent);
-    connect.call(silent, ctx.destination);
+    ctx.createMediaElementSource(this).connect(meter).connect(silent).connect(ctx.destination);
     const bins = new Float32Array(meter.frequencyBinCount);
-    window.audioPath = path;
-    window.frequency = () => {
+    const trace = window.trace = { samples: [] };
+    const initial = this.playbackRate;
+    this.addEventListener('ratechange', () => {
+      if (this.playbackRate !== initial) trace.changedAt ??= this.currentTime;
+    });
+    const timer = setInterval(() => {
+      trace.position = this.currentTime;
       meter.getFloatFrequencyData(bins);
       const peak = Math.max(...bins);
-      return peak > -35 ? bins.indexOf(peak) * ctx.sampleRate / meter.fftSize : 0;
-    };
-  }
-  AudioNode.prototype.connect = function (target, ...args) {
-    if (target !== this.context.destination) return connect.call(this, target, ...args);
-    observe(this, 'web-audio');
-    return target;
-  };
-  const play = HTMLMediaElement.prototype.play;
-  const elements = new WeakMap();
-  HTMLMediaElement.prototype.play = function () {
-    if (!elements.has(this)) {
-      const ctx = new AudioContext();
-      ctx.resume();
-      elements.set(this, ctx.createMediaElementSource(this));
-    }
-    observe(elements.get(this), 'media-element');
+      if (peak > -35) {
+        const hz = bins.indexOf(peak) * ctx.sampleRate / meter.fftSize;
+        trace.samples.push({ hz, time: performance.now() / 1000 });
+      }
+    }, 30);
+    this.addEventListener('ended', () => {
+      clearInterval(timer);
+      meter.disconnect();
+      trace.duration = this.duration;
+    }, { capture: true, once: true });
     return play.call(this);
   };
 }
 
-async function listen(page, section, direction, path) {
+function medianPitch(samples) {
+  const values = samples.map(s => s.hz).sort((a, b) => a - b);
+  return Math.round(values[Math.floor(values.length / 2)]);
+}
+
+async function listen(t, page, section, direction, speed, switchTo) {
+  const setSpeed = rate => page.click('[data-speed="' + rate + '"]');
+  await setSpeed(speed);
   const panel = page.locator(section);
   const button = panel.locator('[data-play=' + direction + ']');
   const back = direction === 'back';
-  await page.evaluate(() => { window.frequency = null; });
+  await page.evaluate(() => { window.trace = null; });
   await button.click();
-  const hear = hz => page.waitForFunction(n => Math.abs(window.frequency?.() - n) < 40, hz);
-  await hear(back ? 900 : 400);
-  assert.equal(await page.evaluate(() => window.audioPath), path);
+  await page.waitForFunction(() => window.trace?.samples.length > 2);
   assert.equal(await button.getAttribute('aria-pressed'), 'true');
   await panel.locator('.wave i.played').first().waitFor();
   const edges = await panel.locator('.wave i').evaluateAll(bars =>
     [bars[0], bars.at(-1)].map(bar => bar.classList.contains('played')));
   assert.deepEqual(edges, [!back, back]);
-  await hear(back ? 400 : 900);
+  if (switchTo) {
+    await page.waitForFunction(() => window.trace.position >= 0.25);
+    await setSpeed(switchTo);
+  }
+  await page.waitForFunction(() => window.trace.duration > 0);
+  const { samples, duration, changedAt } = await page.evaluate(() => window.trace);
+  if (switchTo) assert.ok(changedAt > 0 && changedAt < duration, 'Laufenden Ton umschalten');
+  const expected = switchTo
+    ? changedAt / speed + (duration - changedAt) / switchTo
+    : duration / speed;
+  const elapsed = samples.at(-1).time - samples[0].time;
+  // WebKit can pause output to rebuffer on a live rate change. Count any
+  // missing signal separately from audible time. Never relax fixed-rate timing.
+  let gap = 0;
+  if (switchTo) {
+    for (let i = 1; i < samples.length; ++i) {
+      const interval = samples[i].time - samples[i - 1].time;
+      if (interval > 0.1) gap += interval - 0.03;
+    }
+  }
+  const active = elapsed - gap;
+  const third = Math.floor(samples.length / 3);
+  const first = medianPitch(samples.slice(0, third));
+  const last = medianPitch(samples.slice(-third));
+  const tempo = switchTo ? speed + '× → ' + switchTo : speed;
+  const result = section + ' ' + direction + ' ' + tempo + '× · ' + first + ' → ' + last +
+    ' Hz · ' + active.toFixed(2) + ' s (Soll ' + expected.toFixed(2) + ' s)' +
+    (switchTo ? ' · Signallücke ca. ' + gap.toFixed(2) + ' s' : '');
+  t.diagnostic(result);
+  assert.ok(samples.length > expected * 12, 'Zu wenig Signal · ' + result);
+  assert.ok(gap < 0.5, 'Zu lange Unterbrechung · ' + result);
+  assert.ok(Math.abs(active - expected) < expected * 0.14, 'Dauer · ' + result);
+  assert.ok(Math.abs(first - (back ? 900 : 400)) < 25, 'Erster Ton · ' + result);
+  assert.ok(Math.abs(last - (back ? 400 : 900)) < 25, 'Zweiter Ton · ' + result);
 }
 
 const profiles = [
-  { engine: chromium, name: 'Chromium', path: 'web-audio' },
+  { engine: chromium, name: 'Chromium' },
   { engine: webkit, name: 'WebKit mit CriOS-Kennung', userAgent: mobile + ' CriOS/136.0.7103.91 Mobile/15E148 Safari/604.1' },
   { engine: webkit, name: 'WebKit mit iPhone-Kachelkennung', userAgent: mobile + ' Mobile/15E148', standalone: true },
 ];
 
-for (const { engine, name, userAgent, standalone, path = 'media-element' } of profiles) {
-  test(name + ' · Aufnahme, Tonfolge und Fortschritt vor und nach der Übergabe', { timeout: 45000 }, async t => {
+for (const { engine, name, userAgent, standalone } of profiles) {
+  test(name + ' · Tonhöhe, Dauer und Fortschritt vor und nach der Übergabe', { timeout: 60000 }, async t => {
     const browser = await engine.launch(engine === chromium ? { executablePath: process.env.CHROMIUM_PATH } : {});
     t.after(() => browser.close());
     const page = await browser.newPage({
@@ -116,12 +154,12 @@ for (const { engine, name, userAgent, standalone, path = 'media-element' } of pr
     await page.waitForSelector('#take.live');
     await page.waitForFunction(() => window.recording.currentTime > 1.55);
     await page.mouse.up();
-    await listen(page, '#take', 'forward', path);
-    await listen(page, '#take', 'back', path);
+    await listen(t, page, '#take', 'forward', 1);
+    await listen(t, page, '#take', 'back', 1, 0.5);
     await page.click('#pass');
     assert.equal(await page.locator('#puzzle [data-play=forward]').count(), 0);
-    await listen(page, '#puzzle', 'back', path);
+    for (const speed of [0.5, 0.75, 1]) await listen(t, page, '#puzzle', 'back', speed);
     await page.click('#reveal');
-    await listen(page, '#puzzle', 'forward', path);
+    for (const speed of [0.5, 0.75, 1]) await listen(t, page, '#puzzle', 'forward', speed);
   });
 }

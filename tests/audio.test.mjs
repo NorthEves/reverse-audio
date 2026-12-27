@@ -5,13 +5,8 @@ import {resolveObjectURL} from 'node:buffer';
 import test from 'node:test';
 
 class Node {
-  constructor() {
-    Object.assign(this,{gain:{},threshold:{},knee:{},ratio:{},attack:{},release:{},playbackRate:{value:1}});
-  }
   connect(node) { return node; }
   disconnect() {}
-  start() {}
-  stop() {}
   getFloatTimeDomainData(arr) { arr[0]=0.5; }
 }
 class AudioBuffer {
@@ -24,10 +19,6 @@ class AudioBuffer {
 class AudioContext {
   constructor(n,length,rate=48000) { this.sampleRate=rate; this.state='running'; this.currentTime=0; }
   createBuffer(...args) {return new AudioBuffer(...args);}
-  createBufferSource() {return new Node();}
-  createGain() {return new Node();}
-  createWaveShaper() {return new Node();}
-  createDynamicsCompressor() {return new Node();}
   createAnalyser() {return new Node();}
   createMediaStreamSource() {return new Node();}
   async close() {this.state='closed';}
@@ -61,6 +52,18 @@ class Recorder {
     });
   }
 }
+class Media {
+  currentTime = 0;
+  preservesPitch = false;
+  play() {
+    this.played = true;
+    return Promise.resolve();
+  }
+  pause() { this.paused = true; }
+  removeAttribute(name) { delete this[name]; }
+  load() {}
+}
+
 class Stream {
   active=true;
   track={stop:()=>this.active=false};
@@ -68,7 +71,7 @@ class Stream {
   getTracks(){return [this.track];}
 }
 globalThis.document = new EventTarget();
-globalThis.window = Object.assign(new EventTarget(),{AudioContext,OfflineAudioContext:AudioContext,MediaRecorder:Recorder});
+globalThis.window = Object.assign(new EventTarget(),{AudioContext,OfflineAudioContext:AudioContext,MediaRecorder:Recorder,Audio:Media});
 globalThis.MediaRecorder=Recorder;
 const active=[];
 navigator.mediaDevices={getUserMedia:async()=>{const stream=new Stream();active.push(stream);return stream;}};
@@ -101,24 +104,30 @@ assert.equal(levels.length,17);
 assert.equal(levels[0],1);
 assert.equal(levels.at(-1),0.5);
 await engine.play(clip,false);
-const original=engine.job.source.buffer.getChannelData(0).slice();
+const samples = async job => new Int16Array(await resolveObjectURL(job.url).arrayBuffer(),44);
+const original = await samples(engine.job);
 await engine.play(clip,true,0.5);
-assert.equal(engine.job.source.playbackRate.value,0.5);
-const reversed=engine.job.source.buffer.getChannelData(0);
-assert.deepEqual(reversed,original.slice().reverse());
-engine.context.currentTime=0.5;
+const player = engine.job.media;
+assert.equal(player.playbackRate,0.5);
+assert.equal(player.preservesPitch,true);
+assert.deepEqual(await samples(engine.job),original.slice().reverse());
+player.currentTime=0.25;
 engine.setSpeed(0.75);
-assert.equal(engine.job.source.playbackRate.value,0.75);
-engine.context.currentTime=1;
+assert.equal(engine.job.media,player);
+assert.equal(player.currentTime,0.25);
+assert.equal(player.playbackRate,0.75);
+assert.equal(player.preservesPitch,true);
+player.currentTime=0.625;
 await delay(100);
 assert.equal(lastPosition,0.625);
 assert.throws(()=>engine.setSpeed(0), RangeError);
-assert.equal(engine.job.source.playbackRate.value,0.75);
+assert.equal(player.playbackRate,0.75);
 engine.setSpeed(1);
-engine.job.source.onended();
+assert.equal(player.playbackRate,1);
+player.onended();
 assert.equal(engine.state,'idle');
 await engine.play(clip,false);
-assert.deepEqual(engine.job.source.buffer.getChannelData(0),original);
+assert.deepEqual(await samples(engine.job),original);
 engine.stop();
 console.log('PASS pagehide, idempotent stop, peaks, playback, reverse of all '+original.length+' samples, original preserved');
 
@@ -185,34 +194,21 @@ assert.equal(engine.state,'idle');
 engine.destroy();
 console.log('PASS auto-stop, time limit, track ended, late permission cancellation, permission denial');
 
-class Media {
-  currentTime = 0;
-  play() {
-    this.played = true;
-    return Promise.resolve();
-  }
-  pause() { this.paused = true; }
-  removeAttribute(name) { delete this[name]; }
-  load() {}
-}
-
-for (const browser of ['iPhone CriOS/131.0 Mobile', 'iPhone Mobile', 'iPad desktop']) {
-  test(browser + ' spielt ohne Mikrofonverbindung und verwirft die temporäre Datei', async t => {
-    const ipad = browser === 'iPad desktop';
-    Object.defineProperties(navigator, {
-      userAgent: {configurable:true, value: ipad ? 'Macintosh' : browser},
-      platform: {configurable:true, value: ipad ? 'MacIntel' : 'iPhone'},
-      maxTouchPoints: {configurable:true, value:5},
-    });
-    window.Audio = Media;
+for (const property of ['preservesPitch', 'webkitPreservesPitch', 'mozPreservesPitch']) {
+  test(property + ' bleibt bei Tempo- und Richtungswechsel aktiv und gibt temporäre Dateien frei', async t => {
+    window.Audio = class extends Media {
+      constructor() {
+        super();
+        this[property] = false;
+      }
+    };
     const stream = new Stream();
     navigator.mediaDevices.getUserMedia = async () => stream;
     const results = [];
     const device = new AudioEngine(undefined,(clip,error) => results.push({clip,error}));
     t.after(() => {
       device.destroy();
-      delete window.Audio;
-      for (const key of ['userAgent','platform','maxTouchPoints']) delete navigator[key];
+      window.Audio = Media;
     });
     await device.record();
     const meter = device.context;
@@ -228,14 +224,18 @@ for (const browser of ['iPhone CriOS/131.0 Mobile', 'iPhone Mobile', 'iPad deskt
     await start;
     const first = device.job.media;
     assert.equal(first.playbackRate,0.75);
+    assert.equal(first[property],true);
     const url = first.src;
     const forward = new Int16Array(await resolveObjectURL(url).arrayBuffer(),44);
     assert.ok(forward.some(n => n !== 0));
     first.currentTime = 0.2;
     device.setSpeed(0.5);
     assert.equal(first.playbackRate,0.5);
-    assert.equal(device.position(device.job),0.2);
-    await device.play(clip, true);
+    assert.equal(first[property],true);
+    assert.equal(first.currentTime,0.2);
+    await device.play(clip, true, 0.5);
+    assert.equal(device.job.media[property],true);
+    assert.equal(device.job.media.playbackRate,0.5);
     assert.ok(first.paused);
     assert.equal(resolveObjectURL(url),undefined);
     const reverse = new Int16Array(await resolveObjectURL(device.job.url).arrayBuffer(),44);

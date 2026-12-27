@@ -47,7 +47,9 @@ test('Spark rules, direction quotas, consent, scoring, recovery and privacy', {s
     await assertFails(read(context('unverified','password',false),'settings/registration'));
     await assertFails(write(b,'admins/bob',{active:true}));
     await A.join('','Alice');
-    const code=await A.invite();
+    await assertFails(A.invite('FalscherName'));
+    const [code,reopened]=await Promise.all([A.invite('Alice'),A.invite('Alice')]);
+    assert.equal(code,reopened);
     assert.equal((await B.inviteInfo(code)).usedBy,'');
     await assert.rejects(B.join(code,'alice'));
     assert.equal((await B.inviteInfo(code)).usedBy,'');
@@ -57,8 +59,10 @@ test('Spark rules, direction quotas, consent, scoring, recovery and privacy', {s
     await A.setPaused(false);
     await B.join(code,'Bob');
     await assert.rejects(C.join(code,'Clara'));
-    await C.join(await A.invite(),'Clara');
-    const shared=await B.invite();
+    const second=await A.invite('Alice');
+    assert.notEqual(second,code);
+    await C.join(second,'Clara');
+    const shared=await B.invite('Bob');
     const compete=uid=>account(f,context(uid),{uid}).join(shared,uid);
     const results=await Promise.allSettled([compete('davina'),compete('elise')]);
     assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
