@@ -1,9 +1,26 @@
 {
+  "hosting": {
+    "site": "reverse-audio-8336f",
+    "public": ".firebase/public",
+    "predeploy": ["node tools/build-hosting.mjs"],
+    "ignore": ["**/.*", "**/node_modules/**"],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {"key": "Cache-Control", "value": "no-cache, max-age=0, must-revalidate"},
+          {"key": "Referrer-Policy", "value": "no-referrer"},
+          {"key": "X-Content-Type-Options", "value": "nosniff"}
+        ]
+      }
+    ]
+  },
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
   "emulators": {
+    "hosting": {"host":"127.0.0.1","port":5002},
     "auth": {"host":"127.0.0.1","port":9099},
     "firestore": {"host":"127.0.0.1","port":8080},
     "ui": {"enabled":false}

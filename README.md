@@ -15,7 +15,7 @@ Der [Entwicklungszweig](https://github.com/NorthEves/reverse-audio/tree/reverse-
 
 Im Projektordner mit Node.js `node tools/preview.mjs` starten und [Reverse Audio lokal öffnen](http://localhost:4173/reverse-audio/). Ein Build ist nicht nötig. Zum Beenden im Terminal Strg+C drücken. Der Server lauscht nur auf diesem Rechner. Seine Einladungslinks sind auf einem anderen Handy nicht erreichbar.
 
-**Online spielen nutzt das echte Firebase-Projekt.** Im lokalen Modus bleiben die Aufnahmen im jeweiligen Browser. Die Vorschau und GitHub Pages haben getrennten lokalen Speicher. Beim späteren Update an der bisherigen Adresse verwendet die App weiterhin die v2.2-Datenbank. [FIREBASE.md](FIREBASE.md) erklärt die Konfiguration, das Betreiberkonto und den Test mit zwei Konten.
+**Online spielen nutzt das echte Firebase-Projekt.** Im lokalen Modus bleiben die Aufnahmen im jeweiligen Browser. Die Vorschau, GitHub Pages und die neue Domain haben getrennten lokalen Speicher. Die neue Domain kann die Aufnahmen der bisherigen Kachel nicht direkt lesen. [FIREBASE.md](FIREBASE.md) erklärt die Konfiguration, das Betreiberkonto und den Test mit zwei Konten.
 
 ## Automatisierte Tests
 
@@ -32,8 +32,12 @@ Der [Zwei-Spieler-Test](tests/play.mjs) öffnet zwei getrennte Chromium-Profile.
 
 Der [Kacheltest](tests/upgrade.mjs) braucht einen Git-Klon mit dem Commit `726aeed`. Er speichert eine Aufnahme in v2.2, unterbricht das Update, startet den Download erneut und prüft nach dem Wechsel die Offline-Wiedergabe in v3.
 
-## Vor dem Wechsel auf der bisherigen Adresse
+## Adresse und Hosting
 
-1. Eine vollständige Runde mit zwei echten Konten über eine gemeinsame HTTPS-Testadresse spielen und die Abholung beider Audios im echten Projekt prüfen.
+Für v3 ist `https://reverse.peacefulsooth.com/` als Hauptadresse vorgesehen. Die App liegt direkt am Stamm der Domain. [Firebase Hosting](FIREBASE.md#hosting) liefert ausschließlich die statischen App-Dateien aus. Die bisherige GitHub-Pages-Adresse bleibt vorerst separat erreichbar. Auf der neuen Domain ist eine eigene Kachel erforderlich.
+
+## Mobile Abnahme
+
+1. Eine vollständige Runde mit zwei echten Konten über die neue HTTPS-Adresse spielen und die Abholung beider Audios im echten Projekt prüfen.
 2. Auf iPhone und Android die Mikrofonfreigabe, Rückkehr aus dem Hintergrund, Ton über den Lautsprecher, installierte Kachel und Offline-Start prüfen.
-3. Bei Änderungen der App-Dateien die Release-Nummer in [sw.js](sw.js) erhöhen. Die Cache-Liste bei neuen Modulen ergänzen. Erst nach erfolgreicher Prüfung den getesteten Stand auf die bisherige Pages-Adresse übernehmen.
+3. Bei Änderungen der App-Dateien die Release-Nummer in [sw.js](sw.js) erhöhen. Die Cache-Liste bei neuen Modulen ergänzen. Vor einem Wechsel der bisherigen Pages-Adresse die Übernahme der dort gespeicherten Aufnahmen klären.

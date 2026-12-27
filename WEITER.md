@@ -1,6 +1,6 @@
 # Reverse Audio v3 am Mac fortsetzen
 
-**Stand 27. Dezember 2026 · v3.0.3.** Die Firebase-Einrichtung ist abgeschlossen. Als Nächstes folgt die Abnahme mit zwei echten Spielerkonten und physischen Mobilgeräten. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis dahin auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
+**Stand 27. Dezember 2026 · v3.0.3.** Die neue Hauptadresse ist `reverse.peacefulsooth.com`. Der Nutzer möchte direkt diese Adresse verwenden. Die Domain ist in Firebase Hosting und Authentication hinterlegt. Den aktuellen Stand der Veröffentlichung, des DNS-Eintrags und des HTTPS-Zertifikats vor der mobilen Abnahme prüfen. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis dahin auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
 
 ## Bereits im echten Projekt geprüft
 
@@ -17,12 +17,12 @@
 
 - Die Anmeldung bewahrt Einladungen auch beim Einfügen eines Mail-Links nach einem Neustart. Anmeldecodes werden vor dem Verbindungsaufbau aus der Adresse entfernt. Die manuelle Google-Verknüpfung prüft die Identität des bestätigten Kontos.
 - Nach geprüfter lokaler Speicherung bleibt ein Clip bei ausstehender Löschbestätigung abspielbar. Eine noch offene Bestätigung wird als solche angezeigt.
-- 35 Tests mit Node.js und lokalen Firebase-Emulatoren bestanden. Dazu gehören die unabhängigen fünf Plätze pro Richtung, Einladungsrennen, Berechtigungen, Anmeldewege, Registrierungspause, Löschen nach lokaler Speicherung, Gerätewechsel und Wertung.
+- 36 Tests mit Node.js und lokalen Firebase-Emulatoren bestanden. Dazu gehören die unabhängigen fünf Plätze pro Richtung, Einladungsrennen, Berechtigungen, Anmeldewege, Registrierungspause, Löschen nach lokaler Speicherung, Gerätewechsel und Wertung.
 - Der Chromium-Test mit zwei getrennten Profilen, simuliertem Mikrofon und Testlinks bestand. Auch die Migration vom echten v2.2-Commit wurde in Chromium geprüft. Nach unterbrochenem Download erscheint **Erneut laden**. Nach dem Wiederholen startet v3 offline und spielt die gespeicherte Aufnahme geschützt rückwärts sowie nach Auflösung vorwärts ab.
 
-## Noch offen vor der Veröffentlichung
+## Weitere Abnahme
 
-1. Die v3 separat über eine für beide Geräte erreichbare, autorisierte HTTPS-Testadresse bereitstellen. Die Vorschau unter `localhost` funktioniert nur auf demselben Rechner. Keine lokalen Einladungslinks an andere Handys schicken. Die bisherige Pages-Adresse und Kachel erhalten.
+1. Die [Hosting-Konfiguration](FIREBASE.md#hosting) und die Erreichbarkeit von `https://reverse.peacefulsooth.com/` prüfen. Die Vorschau unter `localhost` funktioniert nur auf demselben Rechner. Keine lokalen Einladungslinks an andere Handys schicken. Die bisherige Pages-Adresse und Kachel erhalten.
 2. Im echten Projekt ein zweites bestätigtes Konto per Einladung einbinden. Bestätigung, einmalige Einlösung und fehlenden Adminzugriff prüfen. Eine Runde samt Rückaudio spielen. Die lokale Speicherung und das Verschwinden der Serverkopien einschließlich der zugehörigen Verbrauchseinträge prüfen.
 3. Auf iPhone und Android Mikrofon, Loslassen, Zehn-Sekunden-Stopp, Lautsprecher, Hintergrundwechsel, Mail-App, Start über die installierte Kachel und Offline-Betrieb prüfen. Vorhandene Aufnahmen beim Wechsel erhalten. Eine Simulation ersetzt die Geräteabnahme nicht.
-4. Erst nach der Abnahme den getesteten Stand auf die bisherige Adresse übernehmen. Bis dahin bleibt `main` bei `726aeed`. Bei Änderungen an App-Dateien die Release-Nummer in [sw.js](sw.js) erhöhen.
+4. Die alte Kachel und lokal gespeicherte Aufnahmen sind an die bisherige Adresse gebunden. Vor Änderungen an GitHub Pages einen Übergang absprechen. Bis dahin bleibt `main` bei `726aeed`. Bei Änderungen an App-Dateien die Release-Nummer in [sw.js](sw.js) erhöhen.

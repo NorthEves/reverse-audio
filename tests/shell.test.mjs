@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { buildHosting } from '../tools/build-hosting.mjs';
 
 const root = new URL('../', import.meta.url);
 const scope = 'https://example.test/reverse-audio/';
@@ -70,6 +73,23 @@ test('Die alte Kachel führt auf die App. Alle statischen Module und Motive lieg
     for (const [, reference] of refs) {
       assert.ok(urls.has(new URL(reference, url).href), name + ' benötigt ' + reference);
     }
+  }
+});
+
+test('Firebase Hosting enthält nur den Service Worker und alle Dateien für den Offline-Start', async t => {
+  const { hosting } = JSON.parse(await read('firebase.json'));
+  assert.equal(hosting.site, 'reverse-audio-8336f');
+  assert.equal(hosting.public, '.firebase/public');
+  const temp = await mkdtemp(join(tmpdir(), 'reverse-hosting-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const output = await buildHosting(temp);
+  await writeFile(join(output, 'stale.log'), 'stale');
+  await buildHosting(temp);
+  const { urls } = await shell();
+  const expected = ['sw.js', ...Array.from(urls, url => url.slice(scope.length))];
+  assert.deepEqual((await readdir(output)).sort(), expected.sort());
+  for (const file of expected) {
+    assert.deepEqual(await readFile(join(output, file)), await readFile(new URL(file, root)));
   }
 });
 

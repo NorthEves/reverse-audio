@@ -1,6 +1,6 @@
 # Reverse Audio mit Firebase Spark einrichten
 
-Öffne im integrierten Browser die [Firebase-Konsole für reverse-audio-8336f](https://console.firebase.google.com/project/reverse-audio-8336f/overview). Prüfe die Projekt-ID und den Tarif **Spark**. Für diese App brauchst du nur Authentication und Cloud Firestore. Lass die Abrechnung deaktiviert. GitHub Pages liefert die Web-App aus.
+Öffne im integrierten Browser die [Firebase-Konsole für reverse-audio-8336f](https://console.firebase.google.com/project/reverse-audio-8336f/overview). Prüfe die Projekt-ID und den Tarif **Spark**. Die App verwendet Authentication, Cloud Firestore und das klassische Firebase Hosting. Lass die Abrechnung deaktiviert. GitHub Pages stellt vorläufig noch v2.2 bereit.
 
 ## Stand am 27. Dezember 2026
 
@@ -8,11 +8,24 @@ Die Einrichtung im Projekt ist erledigt. Die Web-App „Reverse Audio“ ist reg
 
 Google und E-Mail-Link ergaben beim echten Test dieselbe UID und dasselbe Spielerprofil. Die Adminansicht, die Registrierungspause und das Wiederöffnen wurden geprüft. Neue Registrierungen sind mit Einladung möglich. Das bestehende Betreiberkonto beibehalten. Die folgenden Schritte dienen als Referenz für spätere Prüfungen.
 
+## Hosting
+
+Für die Site `reverse-audio-8336f` ist `reverse.peacefulsooth.com` in [Firebase Hosting](https://console.firebase.google.com/project/reverse-audio-8336f/hosting) und Authentication eingetragen. Firebase verlangt für den Host `reverse` in der DNS-Zone `peacefulsooth.com` einen CNAME auf `reverse-audio-8336f.web.app.`. Die Hauptdomain, andere Subdomains und E-Mail-Einträge bleiben unverändert.
+
+Der [Build](tools/build-hosting.mjs) kopiert ausschließlich die statischen App-Dateien und den Service Worker in das generierte Verzeichnis `.firebase/public`. Der Hosting-Test vergleicht alle ausgelieferten Dateien mit der Offline-Liste. Für die Veröffentlichung im Projektordner mit einer autorisierten Firebase-CLI ausführen.
+
+```sh
+node --test tests/shell.test.mjs
+npx --yes firebase-tools@16.0.1 deploy --only hosting --project reverse-audio-8336f
+```
+
+Der zweite Befehl erzeugt den Build automatisch und aktualisiert nur Hosting. Anschließend den Domainstatus und das HTTPS-Zertifikat in Firebase prüfen. Über die neue Adresse Start, Anmeldung und Einladungslinks kontrollieren. Für Links auf andere Geräte keine localhost-Adresse verwenden.
+
 ## Einmalige Einrichtung
 
-1. **[Web-App](https://console.firebase.google.com/project/reverse-audio-8336f/settings/general)** — Unter **Projekteinstellungen → Allgemein → Meine Apps** die passende Web-App wählen. Fehlt sie, über **App hinzufügen → Web** als „Reverse Audio“ registrieren. Hosting überspringen. Unter **SDK-Einrichtung → Konfiguration** nur das öffentliche Konfigurationsobjekt kopieren. In [firebase-config.js](firebase-config.js) das `null` nach `export const firebaseConfig =` damit ersetzen. Projekt-ID, `apiKey`, `authDomain` und `appId` aus derselben App übernehmen. Keine Dienstkontoschlüssel, Anmelde-Links oder Tokens einchecken.
+1. **[Web-App](https://console.firebase.google.com/project/reverse-audio-8336f/settings/general)** — Unter **Projekteinstellungen → Allgemein → Meine Apps** die passende Web-App wählen. Fehlt sie, über **App hinzufügen → Web** als „Reverse Audio“ registrieren. Unter **SDK-Einrichtung → Konfiguration** nur das öffentliche Konfigurationsobjekt kopieren. In [firebase-config.js](firebase-config.js) die öffentliche Webkonfiguration abgleichen. Projekt-ID, `apiKey`, `authDomain` und `appId` aus derselben App übernehmen. Keine Dienstkontoschlüssel, Anmelde-Links oder Tokens einchecken.
 2. **[Authentication → Anmeldemethode](https://console.firebase.google.com/project/reverse-audio-8336f/authentication/providers)** — Google aktivieren, Supportadresse auswählen und speichern. Unter **E-Mail/Passwort** beide Schalter aktivieren, einschließlich **E-Mail-Link (passwortlose Anmeldung)**. [Firebase setzt den ersten Schalter voraus](https://firebase.google.com/docs/auth/web/email-link-auth). Die App fragt kein Passwort ab.
-3. **[Authentication → Einstellungen](https://console.firebase.google.com/project/reverse-audio-8336f/authentication/settings)** — Ein Konto pro E-Mail-Adresse wählen. Unter **Autorisierte Domains** `northeves.github.io` ohne Protokoll und Pfad ergänzen. Die Firebase-Domain `reverse-audio-8336f.firebaseapp.com` beibehalten.
+3. **[Authentication → Einstellungen](https://console.firebase.google.com/project/reverse-audio-8336f/authentication/settings)** — Ein Konto pro E-Mail-Adresse wählen. Unter **Autorisierte Domains** `reverse.peacefulsooth.com` und `northeves.github.io` ohne Protokoll und Pfad ergänzen. Die Firebase-Domain `reverse-audio-8336f.firebaseapp.com` beibehalten.
 4. **[Firestore Database](https://console.firebase.google.com/project/reverse-audio-8336f/firestore)** — Falls noch keine Datenbank existiert, **Standard**, nativen Modus, ID `(default)`, Frankfurt `europe-west3` und **Produktionsmodus** wählen. Der [Standort](https://firebase.google.com/docs/firestore/locations) lässt sich später nicht ändern. Vorhandene Datenbanken und fremde Regeln erhalten.
 5. **[Firestore → Regeln](https://console.firebase.google.com/project/reverse-audio-8336f/firestore/rules)** — In der für Reverse Audio reservierten Datenbank den gesamten Inhalt von [firestore.rules](firestore.rules) einfügen und **Veröffentlichen** wählen. Ein GitHub-Commit aktualisiert diese Regeln nicht. Die automatischen Einzelfeldindizes genügen. Optional unter **Indexe → Einzelfeld** die Indexierung für `audio.data`, `verify.near`, `secret.answer` und `guesses.text` deaktivieren. Die Angabe vor dem Punkt bezeichnet jeweils die Sammlungsgruppe. Siehe [firestore.indexes.json](firestore.indexes.json).
 
