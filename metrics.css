@@ -1,0 +1,135 @@
+.mx {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.mx .mx-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 1.06rem;
+}
+.mx-title svg,
+.mx-good b,
+.mx-good small {
+  color: var(--accent);
+}
+.mx .mx-title + small,
+.mx-score > small {
+  display: block;
+  margin-top: 6px;
+}
+.mx-counts,
+.mx-players {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 18px 0 14px;
+}
+.mx-counts span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.mx-counts b {
+  margin-left: 4px;
+  color: white;
+  font-size: 1.05rem;
+}
+.mx-counts span + span,
+.mx-players div + div {
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+.mx-bar {
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: var(--purple);
+  overflow: hidden;
+}
+.mx-bar div {
+  height: 7px;
+  background: var(--accent);
+}
+.mx-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 4.2em;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 0.91rem;
+}
+.mx-result small {
+  text-align: right;
+}
+.mx .mx-result:not(.mx-good) small,
+.mx-result:not(.mx-good) b {
+  color: var(--purple);
+}
+.mx-players b {
+  display: block;
+  font-size: 1.8rem;
+  letter-spacing: -0.04em;
+}
+.mx-space {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-size: 0.91rem;
+}
+.mx-space b {
+  color: var(--accent);
+  white-space: nowrap;
+}
+.mx-week,
+.mx-feed {
+  padding: 0;
+  list-style: none;
+  margin: 16px 0 0;
+}
+.mx-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  text-align: center;
+}
+.mx-week li {
+  font-size: 0.82rem;
+}
+.mx-week small {
+  font-size: 0.72rem;
+}
+.mx-week li:last-child small {
+  color: var(--accent);
+}
+.mx-track {
+  height: 68px;
+  background: var(--line);
+  display: flex;
+  align-items: flex-end;
+  border-radius: 6px;
+  max-width: 20px;
+  width: 65%;
+  margin: 7px auto;
+}
+.mx-track div {
+  background: var(--purple);
+  width: 100%;
+  border-radius: inherit;
+}
+.mx-week li:last-child .mx-track div {
+  background: var(--accent);
+}
+.mx-feed li {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.mx-feed li + li {
+  margin-top: 12px;
+}
+.mx-feed small {
+  display: block;
+  margin-top: 3px;
+}
+.mx-feed span {
+  margin-left: 8px;
+  font-size: 0.78rem;
+  color: var(--accent);
+}
