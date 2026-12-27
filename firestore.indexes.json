@@ -1,0 +1,9 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {"collectionGroup":"audio", "fieldPath":"data", "indexes":[]},
+    {"collectionGroup":"verify", "fieldPath":"near", "indexes":[]},
+    {"collectionGroup":"secret", "fieldPath":"answer", "indexes":[]},
+    {"collectionGroup":"guesses", "fieldPath":"text", "indexes":[]}
+  ]
+}

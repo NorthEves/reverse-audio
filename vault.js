@@ -32,7 +32,12 @@ export async function save(key, clip) {
   const data = {bytes, type:clip.blob.type, duration:clip.duration, created:clip.created};
   await run('readwrite', s=>s.put(data,key));
   const saved = await load(key);
-  if (!saved || saved.bytes.byteLength !== bytes.byteLength) throw Error('Aufnahme konnte nicht bestätigt werden.');
+  const source = new Uint8Array(bytes);
+  if (!saved || saved.bytes.byteLength !== bytes.byteLength
+      || new Uint8Array(saved.bytes).some((b,i)=>source[i]!==b)) {
+    throw Error('Aufnahme konnte nicht bestätigt werden.');
+  }
+  return saved;
 }
 export async function clipAt(key) {
   const data=await load(key);
