@@ -77,7 +77,7 @@ export function notify(msg) {
   const el = $('#toast');
   el.textContent = msg;
   el.classList.add('show');
-  timer = setTimeout(() => el.classList.remove('show'), 5200);
+  timer = setTimeout(() => el.classList.remove('show'), 3400);
 }
 export function explain(err) {
   const messages = {

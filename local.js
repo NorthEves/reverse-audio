@@ -1,4 +1,4 @@
-import { $, button, screen, bind, ask, notify, player, recorder, speeds, icon, mem, active } from './ui.js';
+import { $, button, screen, bind, ask, notify, player, recorder, speeds, icon } from './ui.js';
 
 // Keep v2's database name, object store and clip keys. Persist phase changes
 // in the same transaction so resuming can't unlock the original by accident.
@@ -94,7 +94,7 @@ export function local(home) {
     if (!hasLocal()) return notify('Du kannst direkt aufnehmen.');
     ask(
       'Neue Runde starten?',
-      'Die beiden Aufnahmen dieser lokalen Runde werden gelöscht.',
+      'Alle Aufnahmen dieser lokalen Runde werden gelöscht.',
       'Neue Runde',
       async () => {
         await save({ a: null, b: null, phase: 'create' });

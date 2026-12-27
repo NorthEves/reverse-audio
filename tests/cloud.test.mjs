@@ -59,6 +59,11 @@ test('Spark rules, direction quotas, consent, scoring, recovery and privacy', {s
     assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
     assert.equal((await A.adminStats()).players.length,4);
     await assertFails(B.adminStats());
+    const news=await A.registrationsSince(0);
+    assert.equal(news.count,4);
+    assert.deepEqual(news.names.sort(),['Alice','Bob']);
+    assert.equal(news.more,false);
+    await assertFails(B.registrationsSince(0));
     await assertFails(f.getDocs(f.collection(c,'handles')));
     await assertFails(read(b,'players/alice'));
   });

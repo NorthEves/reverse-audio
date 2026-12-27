@@ -312,6 +312,14 @@ export function account(f,db,user,authSDK) {
     ]);
     return {players,rounds,bytes:meters.reduce((n,m)=>n+m.bytes,0),paused:pausedNow};
   }
+  // On launch the owner only needs changes since the previous visit, not
+  // all player profiles, usage records and eight days of round activity.
+  async function registrationsSince(since){
+    const added=await all(f.query(collection('players'),f.where('created','>',new Date(since))));
+    const inviters=new Set(added.map(p=>p.invitedBy).filter(Boolean));
+    const people=await Promise.all([...inviters].slice(0,3).map(id=>read(doc('players',id))));
+    return {count:added.length,names:people.filter(Boolean).map(p=>p.name),more:inviters.size>3};
+  }
   return {
     get googleLinked(){return !!user.providerData?.some(p=>p.providerId==='google.com')},
     async linkGoogle(){
@@ -337,9 +345,10 @@ export function account(f,db,user,authSDK) {
     join,request,accept,decline:other=>f.deleteDoc(requestRef(uid,other)),
     watchFriends,watchRequests:(cb,err)=>watch(collection('players',uid,'requests'),cb,err),
     pairing,send,respond,receive,localStorage,adminStats,
-    touch:()=>f.updateDoc(self,{active:stamp()}),setPaused:paused=>f.setDoc(settings,{paused}),
+    touch:()=>f.updateDoc(self,{active:stamp()}),setPaused:paused=>f.setDoc(settings,{paused}),registrationsSince,
     answer:async(pair,id)=>(await read(doc('pairs',pair,'rounds',id,'secret','solution')))?.answer,
     watchHistory:(pair,cb,err)=>watch(f.query(rounds(pair),f.orderBy('created','desc')),cb,err),
+    watchRound:(pair,id,cb,err)=>f.onSnapshot(roundDoc(pair,id),snap=>cb(value(snap)),err),
     watchGuesses:(pair,id,cb,err)=>watch(f.query(collection('pairs',pair,'rounds',id,'guesses'),f.orderBy('number')),cb,err),
     history:pair=>all(f.query(rounds(pair),f.orderBy('created','desc')))
   };
