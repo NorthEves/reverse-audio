@@ -28,7 +28,7 @@ npx --yes firebase-tools@16.0.1 emulators:exec --only auth,firestore --project d
 node --test tests/upgrade.mjs
 ```
 
-Der [Zwei-Spieler-Test](tests/play.mjs) öffnet zwei getrennte Chromium-Profile. Er prüft die Anmeldung über Testlinks, das Einlösen einer Einladung nach einem Neustart, eine Runde mit simuliertem Mikrofon, die gesperrte Wiedergaberichtung, einen Fehlversuch, einen Fast-Treffer, die Lösung und das Rückaudio.
+Der [Zwei-Spieler-Test](tests/play.mjs) läuft lokal unter `/` wie auf Firebase Hosting und unter `/reverse-audio/` wie auf GitHub Pages. Zwei getrennte Chromium-Profile prüfen die Anmeldung über Testlinks, das Einlösen einer Einladung nach einem Neustart, eine Runde mit simuliertem Mikrofon, die gesperrte Wiedergaberichtung, einen Fehlversuch, einen Fast-Treffer, die Lösung und das Rückaudio.
 
 Der [Kacheltest](tests/upgrade.mjs) braucht einen Git-Klon mit dem Commit `726aeed`. Er speichert eine Aufnahme in v2.2, unterbricht das Update, startet den Download erneut und prüft nach dem Wechsel die Offline-Wiedergabe in v3.
 

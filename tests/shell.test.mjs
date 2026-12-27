@@ -7,10 +7,11 @@ import { runInNewContext } from 'node:vm';
 import { buildHosting } from '../tools/build-hosting.mjs';
 
 const root = new URL('../', import.meta.url);
-const scope = 'https://example.test/reverse-audio/';
+const pagesScope = 'https://example.test/reverse-audio/';
+const hostingScope = 'https://reverse.peacefulsooth.com/';
 const read = (file) => readFile(new URL(file, root), 'utf8');
 
-async function shell() {
+async function shell(scope) {
   const handlers = {};
   const urls = new Set();
   const self = {
@@ -49,10 +50,11 @@ async function shell() {
 }
 
 test('Die alte Kachel führt auf die App. Alle statischen Module und Motive liegen im Offline-Cache.', async () => {
+  const scope = pagesScope;
   const manifest = JSON.parse(await read('manifest.json'));
   assert.equal(new URL(manifest.start_url, scope).href, scope);
   assert.equal(new URL(manifest.scope, scope).href, scope);
-  const { urls } = await shell();
+  const { urls } = await shell(scope);
   for (const name of [
     'index.html',
     'app.js',
@@ -77,6 +79,7 @@ test('Die alte Kachel führt auf die App. Alle statischen Module und Motive lieg
 });
 
 test('Firebase Hosting enthält nur den Service Worker und alle Dateien für den Offline-Start', async t => {
+  const scope = hostingScope;
   const { hosting } = JSON.parse(await read('firebase.json'));
   assert.equal(hosting.site, 'reverse-audio-8336f');
   assert.equal(hosting.public, '.firebase/public');
@@ -85,7 +88,7 @@ test('Firebase Hosting enthält nur den Service Worker und alle Dateien für den
   const output = await buildHosting(temp);
   await writeFile(join(output, 'stale.log'), 'stale');
   await buildHosting(temp);
-  const { urls } = await shell();
+  const { urls } = await shell(scope);
   const expected = ['sw.js', ...Array.from(urls, url => url.slice(scope.length))];
   assert.deepEqual((await readdir(output)).sort(), expected.sort());
   for (const file of expected) {
@@ -93,8 +96,28 @@ test('Firebase Hosting enthält nur den Service Worker und alle Dateien für den
   }
 });
 
+test('Die Kachel am Domainstamm startet offline und überlässt die Authentifizierung Firebase', async () => {
+  const scope = hostingScope;
+  const manifest = JSON.parse(await read('manifest.json'));
+  const start = new URL(manifest.start_url, scope).href;
+  assert.equal(new URL(manifest.scope, scope).href, scope);
+  assert.equal(start, scope);
+  const { route, urls } = await shell(scope);
+  assert.equal(await route(start), scope + 'index.html');
+  assert.equal(await route('/?invite=example'), scope + 'index.html');
+  assert.equal(await route('/?mode=signIn&oobCode=example'), scope + 'index.html');
+  assert.equal(route('/__/auth/action?mode=signIn&oobCode=example'), undefined);
+  assert.equal(route('/__/auth/handler'), undefined);
+  for (const url of urls) {
+    assert.ok(url.startsWith(scope));
+    assert.equal(new URL(url).search, '');
+    assert.ok(!new URL(url).pathname.startsWith('/__/'));
+  }
+});
+
 test('Links mit Anmeldecode oder Einladung laden nur das neutrale HTML. Der Service Worker lässt fremde Anfragen durch.', async () => {
-  const { urls, route } = await shell();
+  const scope = pagesScope;
+  const { urls, route } = await shell(scope);
   for (const path of ['./', './?invite=example', 'index.html?mode=signIn&oobCode=example']) {
     assert.equal(await route(path), scope + 'index.html');
   }

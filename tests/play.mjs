@@ -8,7 +8,6 @@ import { chromium } from 'playwright';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 
-let base;
 const projectId = 'demo-reverse-audio';
 const config = {
   apiKey: 'demo-test-local-only',
@@ -21,7 +20,7 @@ const cdn = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const root = new URL('../', import.meta.url);
 
 // Use a real local origin so the browser can connect to the loopback emulators.
-async function serve(t) {
+async function serve(t, path) {
   const mime = {
     js: 'text/javascript',
     html: 'text/html',
@@ -47,10 +46,11 @@ async function serve(t) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
-  base = 'http://127.0.0.1:' + server.address().port + '/reverse-audio/';
+  const base = 'http://127.0.0.1:' + server.address().port + path;
+  return base;
 }
 
-async function profile(browser) {
+async function profile(browser, base) {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     permissions: ['microphone'],
@@ -75,7 +75,7 @@ async function profile(browser) {
   return page;
 }
 
-async function signIn(page, start, name) {
+async function signIn(page, base, name, start = base) {
   await page.goto(start);
   if (start === base) await page.click('#online');
   const email = name + '@example.com';
@@ -139,26 +139,24 @@ async function record(page) {
   await page.waitForSelector('#take [data-play=back]:enabled');
 }
 
-test(
-  'Zwei getrennte Spieler vom Anmeldelink bis zum letzten Sprechversuch',
-  { timeout: 120000 },
-  async (t) => {
+for (const path of ['/', '/reverse-audio/']) {
+  test(`Zwei getrennte Spieler vom Anmeldelink bis zum letzten Sprechversuch unter ${path}`, { timeout: 120000 }, async (t) => {
     assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080');
     assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9099');
-    await serve(t);
+    const base = await serve(t, path);
     const browser = await chromium.launch({
       executablePath: process.env.CHROMIUM_PATH || undefined,
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
     });
     t.after(() => browser.close());
-    const a = await profile(browser),
-      b = await profile(browser);
+    const a = await profile(browser, base),
+      b = await profile(browser, base);
     const suffix = randomUUID().slice(0, 8);
     await signIn(a, base, 'anna' + suffix);
     await a.click('#invite');
     const invite = await a.inputValue('#share-url');
     assert.ok(invite.startsWith(base + '?invite='));
-    await signIn(b, invite, 'ben' + suffix);
+    await signIn(b, base, 'ben' + suffix, invite);
     await a.click('#back');
     await Promise.all([a, b].map((p) => p.click('#friend0')));
     await a.click('#newRound');
@@ -185,5 +183,5 @@ test(
       await page.click('#back');
       await page.waitForSelector('[data-round][data-status=solved]');
     }
-  },
-);
+  });
+}
