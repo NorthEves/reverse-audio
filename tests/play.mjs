@@ -167,11 +167,52 @@ async function received(page, kind, expected) {
   return clip.notes.join(' → ') + ' Hz, ' + clip.duration.toFixed(2) + ' s';
 }
 
-async function record(page, delayed) {
-  const mic = page.locator('#take .mic');
-  await mic.scrollIntoViewIfNeeded();
-  const box = await mic.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+// Check the actual hit target. A fixed recorder can obscure an element that
+// Playwright still reports as visible, even after scrolling to the field.
+async function reachable(page, selector, stage) {
+  const control = page.locator(selector);
+  await control.waitFor({ state: 'visible' });
+  const box = await control.evaluate((el) => {
+    const { left, right, top, bottom, width, height } = el.getBoundingClientRect();
+    const x = left + width / 2, y = top + height / 2;
+    return {
+      x, y, width: innerWidth, height: innerHeight,
+      inside: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight,
+      hit: el.contains(document.elementFromPoint(x, y)) && !el.disabled && !el.closest('[inert]'),
+    };
+  });
+  assert.ok(box.inside && box.hit, `${stage} · ${selector} nicht erreichbar · ${JSON.stringify(box)}`);
+  return box;
+}
+
+async function recordingButton(page, stage) {
+  // Deliberately avoid auto-scrolling before measuring the recording button.
+  const box = await reachable(page, '#take .mic:visible', stage);
+  assert.equal(await page.locator('.mic:visible').count(), 1, stage);
+  const offset = box.height - box.y;
+  assert.ok(Math.abs(box.x - box.width / 2) <= 5, `${stage} · Mikrofon bei x=${box.x}`);
+  assert.ok(offset >= 50 && offset <= 140, `${stage} · Mikrofon ${offset}px über dem unteren Rand`);
+  return box;
+}
+
+async function checkForm(page, selectors) {
+  const original = page.viewportSize();
+  for (const height of [original.height, 568]) {
+    if (height !== original.height) await page.setViewportSize({ width: original.width, height });
+    for (const selector of selectors) {
+      await page.locator(selector).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await reachable(page, selector, 'Formular nach Scrollen');
+    }
+    await page.locator('.round-content').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await recordingButton(page, `Nach Scrollen bis zum Ende bei ${height}px Höhe`);
+  }
+  await page.setViewportSize(original);
+  await recordingButton(page, 'Nach Rückkehr zur vollen Höhe');
+}
+
+async function record(page, delayed, role) {
+  const { x, y } = await recordingButton(page, role + ' vor der Aufnahme');
+  await page.mouse.move(x, y);
   await page.mouse.down();
   if (delayed) {
     assert.equal(await page.innerText('#take .capture-label'), 'Mikrofon startet …');
@@ -183,6 +224,7 @@ async function record(page, delayed) {
   else await page.waitForTimeout(740);
   await page.mouse.up();
   await page.waitForSelector('#take [data-play=back]:enabled');
+  await recordingButton(page, role + ' nach der Aufnahme');
 }
 
 for (const path of ['/', '/reverse-audio/']) {
@@ -214,25 +256,39 @@ for (const path of ['/', '/reverse-audio/']) {
     await a.click('#back');
     await Promise.all([a, b].map((p) => p.click('#friend0')));
     await a.click('#newRound');
-    await record(a, delayed);
+    await a.waitForSelector('#answer');
+    assert.doesNotMatch(await a.textContent('#app'), /Prüfe die Schreibweise/i);
+    await record(a, delayed, 'Rätsel');
     await a.fill('#answer', 'Fahrrad');
+    await checkForm(a, ['#answer', '#send']);
     await a.click('#send');
     await a.click('#confirm');
     await Promise.all([a, b].map((p) => p.click('[data-round][data-status=open]')));
     await b.waitForSelector('#puzzle [data-play=back]');
     assert.equal(await b.locator('#puzzle [data-play=forward]').count(), 0);
     if (delayed) t.diagnostic('Empfangenes Rätsel · ' + await received(b, 'original', [720, 360]));
-    await record(b, delayed);
+    await record(b, delayed, 'Sprechversuch');
+    await b.click('#reveal');
+    await b.waitForSelector('#dialog[open]');
+    await b.click('#dismiss');
+    assert.equal(await b.locator('.guess').count(), 0, 'Auflösen öffnet nur die Rückfrage');
     for (const text of ['Auto', 'Fahrad', 'FAHRRAD!']) {
       await b.fill('#guess', text);
       await b.click('#submitGuess');
       for (const page of [a, b]) await page.locator('.guess').filter({ hasText: text }).waitFor();
-      if (text === 'Fahrad') await b.locator('#feedback').filter({ hasText: 'Fast richtig!' }).waitFor();
+      if (text === 'FAHRRAD!') continue;
+      await b.waitForSelector('#app:not([inert]) #submitGuess:enabled');
+      await recordingButton(b, 'Nach Tipp ' + text);
+      if (text === 'Fahrad') {
+        await b.locator('#feedback').filter({ hasText: 'Fast richtig!' }).waitFor();
+        await checkForm(b, ['#guess', '#submitGuess', '#reveal']);
+      }
     }
     await b.waitForSelector('#puzzle [data-play=forward]');
     await a.waitForSelector('#take [data-play=forward]');
     if (delayed) t.diagnostic('Empfangener Versuch · ' + await received(a, 'attempt', [440, 880]));
     for (const page of [a, b]) {
+      assert.equal(await page.locator('.mic:visible').count(), 0, 'Nach Rundenende keine Aufnahmetaste');
       await page.locator('#wrong').filter({ hasText: '1 Fehlversuch' }).waitFor();
       assert.match(await page.innerText('#solution'), /Fahrrad/);
       assert.equal(await page.locator('.guess').count(), 3);

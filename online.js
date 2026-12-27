@@ -174,16 +174,16 @@ function compose(account, friend, back) {
   const active = screen(
     'Neues Rätsel',
     back,
-    `<div class="stack">
+    `<div class="stack round-content">
     <div class="row between"><b class="grow">Für ${esc(friend.name)}</b>${speeds()}</div>
-    <section id="take"></section>
+    <img class="record-art" src="./tape.svg" alt="">
     <form class="stack" id="sendForm">
-      <label for="answer">Was hast du gesagt?</label>
-      <input id="answer" required maxlength="${MAX_TEXT}" autocomplete="off" placeholder="Lösung eintippen">
-      <small>Prüfe die Schreibweise. An diesem Text messen wir die Tipps.</small>
+      <label for="answer">Deine Lösung</label>
+      <input id="answer" required maxlength="${MAX_TEXT}" autocomplete="off" placeholder="Was hast du gesagt?">
       <button id="send" class="primary" disabled>${icon('send')} Prüfen und senden</button>
     </form>
-  </div>`,
+  </div>
+  <section id="take"></section>`,
   );
   const run = lock(active);
   const answer = $('#answer'),
@@ -243,7 +243,7 @@ function detail(account, friend, round, back) {
   const active = screen(
     friend.name,
     back,
-    `<div class="stack">
+    `<div class="stack${solving ? ' round-content' : ''}">
     <div class="row between">
       <span class="grow"><b class="step">${result(round, incoming)}</b><br><small>${esc(date(round.created))}</small></span>
       ${cancelled ? '' : speeds()}
@@ -259,7 +259,8 @@ function detail(account, friend, round, back) {
       <div class="row between"><h3>Tipps</h3><small id="wrong">${count(round.wrong)}</small></div>
       <div id="guesses"><small>Tipps werden geladen …</small></div>
     </section>
-  </div>`,
+  </div>
+  ${solving ? '<section id="take"></section>' : ''}`,
   );
   const run = lock(active);
   const reload = () => detail(account, friend, round, back);
@@ -333,6 +334,7 @@ function detail(account, friend, round, back) {
       const feedback = $('#feedback');
       feedback.textContent = close ? near : 'Leider falsch. Versuch es noch einmal.';
       feedback.className = close ? 'near' : 'muted';
+      feedback.scrollIntoView?.({ block: 'nearest' });
       if (!close) $('#guess').value = '';
     });
   }
@@ -340,11 +342,11 @@ function detail(account, friend, round, back) {
   function solve(pending) {
     $('#actions').innerHTML = `<div id="saveAttempt" role="status" hidden></div>
     <form id="guessForm" class="stack">
-      <label for="guess">Dein Tipp</label>
+      <div class="row between"><label for="guess">Dein Tipp</label>${button('reveal', 'Auflösen', 'link')}</div>
       <div class="row"><input id="guess" class="grow" required maxlength="${MAX_TEXT}" autocomplete="off" placeholder="Was hörst du?">
         <button id="submitGuess" class="primary">Prüfen</button></div>
       <p id="feedback" role="status"></p>
-    </form>${button('reveal', 'Auflösen', 'link')}`;
+    </form>`;
     const status = $('#saveAttempt');
     function setSaving(entry) {
       saving = entry;
@@ -450,8 +452,8 @@ function detail(account, friend, round, back) {
         ${button('retryAudio', 'Noch einmal versuchen', 'soft', 'repeat')}</div>`
           : ''
       }
-      ${solving ? `<small>Nachsprechen ist freiwillig. Bei einem Treffer oder beim Auflösen bekommt ${esc(friend.name)} deinen letzten Sprechversuch.</small>` : ''}
-      ${solving || attempt ? '<section id="take"></section>' : ''}
+      ${solving ? `<small>Nachsprechen ist freiwillig. Bei Treffer oder Auflösung hört ${esc(friend.name)} deinen letzten Versuch.</small>` : ''}
+      ${!solving && attempt ? '<section id="take"></section>' : ''}
       ${solving ? '<div class="stack" id="actions"></div>' : ''}
       ${!incoming && open ? `<p>${esc(friend.name)} kann dieses Rätsel jetzt lösen.</p>` : ''}`;
     bind('retryAudio', reload);

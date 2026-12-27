@@ -72,12 +72,13 @@ export function local(home) {
   const current = screen(
     'Lokal spielen',
     home,
-    `<div class="stack">
+    `<div class="stack${solved ? '' : ' round-content'}">
   <div class="row between"><span class="step">${creating ? '01 / Rätsel' : solved ? '03 / Auflösung' : '02 / Nachsprechen'}</span>${speeds()}</div>
   <div><h1>${creating ? 'Sprich etwas ein' : solved ? 'So klang das Original' : 'Was hörst du?'}</h1>
    <p>${creating ? 'Dein Mitspieler darf noch nicht mithören.' : solved ? 'Vergleicht das Original mit deinem Versuch.' : 'Hör rückwärts rein und sprich die Laute nach.'}</p></div>
+  ${creating ? b ? '<div id="prior"></div>' : '<img class="record-art" src="./tape.svg" alt="">' : ''}
   ${!creating ? '<section id="puzzle"></section>' : ''}
-  <section id="take"></section>
+  ${solved ? '<section id="take"></section>' : ''}
   ${
     creating
       ? button('pass', 'Handy weitergeben ' + icon('next'), 'primary', '', a ? '' : 'disabled')
@@ -85,9 +86,8 @@ export function local(home) {
         ? button('start', 'Neue Runde', 'primary', 'repeat')
         : button('reveal', 'Auflösen', 'primary')
   }
-  ${!solved && hasLocal() ? button('start', 'Neue Runde', 'link', 'repeat') : ''}
-  ${creating && b ? '<div id="prior"></div>' : ''}
- </div>`,
+ </div>
+ ${solved ? '' : '<section id="take"></section>'}`,
     reset,
   );
   function restart() {

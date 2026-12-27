@@ -105,6 +105,37 @@ async function signal(key = 'a') {
   };
 }
 
+// Measure before Playwright has a chance to scroll a misplaced button into view.
+async function checkMic(page, stage, reference) {
+  const mic = page.locator('#take .mic');
+  await mic.waitFor({ state: 'visible' });
+  const { width, height } = page.viewportSize();
+  for (const bottom of [false, true]) {
+    const box = await mic.evaluate(async (button, bottom) => {
+      const doc = document.scrollingElement;
+      const content = document.querySelector('.round-content');
+      content.scrollTop = bottom ? content.scrollHeight : 0;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const rect = button.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      return {
+        x, y, top: rect.top, bottom: rect.bottom,
+        overflow: Math.max(doc.scrollWidth - doc.clientWidth, content.scrollWidth - content.clientWidth),
+        reachable: !button.disabled && button.contains(document.elementFromPoint(x, y)),
+      };
+    }, bottom);
+    const info = stage + (bottom ? ' unten' : ' oben') + ' · ' + JSON.stringify(box);
+    assert.ok(box.overflow <= 1, 'Horizontaler Überlauf · ' + info);
+    assert.ok(box.reachable && box.top >= 0 && box.bottom <= height, 'Taste verdeckt · ' + info);
+    assert.ok(Math.abs(box.x - width / 2) <= 5, 'Taste nicht mittig · ' + info);
+    assert.ok(height - box.y >= 50 && height - box.y <= 140, 'Abstand zum unteren Rand · ' + info);
+    reference ??= box;
+    assert.ok(Math.hypot(box.x - reference.x, box.y - reference.y) <= 3, 'Taste verschoben · ' + info);
+  }
+  return reference;
+}
+
 async function hold(page, mode) {
   await page.evaluate(value => { window.source = null; window.mode = value; }, mode);
   const mic = page.locator('#take .mic');
@@ -140,7 +171,7 @@ const profiles = [
 ];
 
 for (const [engine, userAgent] of profiles) {
-  test(engine.name() + ' · verspätete Freigabe und stummer Vorlauf', { timeout: 30000 }, async t => {
+  test(engine.name() + ' · Position der Aufnahmetaste, verspätete Freigabe und stummer Vorlauf', { timeout: 30000 }, async t => {
     const origin = await serve(t);
     // A disposable, non-private profile lets WebKit persist IndexedDB blobs.
     const context = await engine.launchPersistentContext('', {
@@ -158,12 +189,14 @@ for (const [engine, userAgent] of profiles) {
     await page.goto(origin);
     await page.tap('#local');
 
+    const position = await checkMic(page, 'Vor der Aufnahme');
     await page.tap('#take .mic');
     await page.waitForFunction(() => window.source?.track.readyState === 'ended');
     assert.ok(await page.isDisabled('#pass'));
 
     const live = await hold(page, 'normal');
     await page.waitForSelector('#pass:enabled');
+    await checkMic(page, 'Mit Original', position);
     const clip = await t.waitFor(() => page.evaluate(signal), { timeout: 2000 });
     checkNotes(t, clip, 'Bereit nach ' + Math.round(live * 1000) + ' ms');
     assert.ok(live >= 0.04 && live < 0.7);
@@ -172,15 +205,19 @@ for (const [engine, userAgent] of profiles) {
     await page.locator('#toast.show').filter({ hasText: /bisherige Aufnahme bleibt erhalten/i }).waitFor();
     assert.match(await page.innerText('#toast'), /keinen Ton|still/i);
     assert.deepEqual(await page.evaluate(signal), clip);
+    await checkMic(page, 'Nach verworfener Aufnahme', position);
     await page.tap('#take [data-play=back]');
     await page.waitForFunction(() => window.finished);
     const reversed = await page.evaluate(signal, 'playback');
     assert.ok(Math.abs(reversed.first - 400) < 40 && Math.abs(reversed.last - 800) < 40);
     assert.ok(Math.abs(reversed.duration - clip.duration) < 0.01);
     await page.tap('#pass');
+    await page.waitForSelector('#puzzle');
+    await checkMic(page, 'Nach der Übergabe', position);
     await hold(page, 'encoder');
     assert.ok(await page.evaluate(signal, 'encoder'), 'Der simulierte Encoderfehler muss eine stumme Datei liefern');
     const recovered = await t.waitFor(() => page.evaluate(signal, 'b'), { timeout: 2000 });
     checkNotes(t, recovered, 'Wiederhergestellt');
+    await checkMic(page, 'Mit Sprechversuch', position);
   });
 }

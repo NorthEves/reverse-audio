@@ -4,7 +4,9 @@
 
 Sprich ein Wort oder einen Satz ein. Dein Mitspieler hört die Aufnahme rückwärts, spricht die Laute nach und dreht den eigenen Versuch wieder um.
 
-Halte die Mikrofontaste gedrückt. Wenn **Jetzt sprechen** erscheint, sprich bei weiter gedrückter Taste und lass am Ende los. Die App kürzt lange Stille am Anfang neuer Aufnahmen und lässt einen kleinen Puffer vor dem ersten Laut. Bei einer stummen Aufnahme bleibt der vorige Versuch erhalten. Zum Abbrechen wischst du nach links.
+Halte die **Mikrofontaste unten in der Mitte** gedrückt. Wenn **Jetzt sprechen** erscheint, sprich bei weiter gedrückter Taste und lass am Ende los. Die Taste links spielt rückwärts ab, die Taste rechts vorwärts. Zum Abbrechen wischst du während der Aufnahme nach links.
+
+Die App kürzt lange Stille am Anfang neuer Aufnahmen und lässt einen kleinen Puffer vor dem ersten Laut. Bei einer stummen Aufnahme bleibt der vorige Versuch erhalten.
 
 Mit **0,5×** oder **0,75×** hörst du die Aufnahme langsamer, während die Stimme ihre Tonhöhe behält. Das gilt beim Vorwärts- und Rückwärtshören. Auch während der Wiedergabe kannst du das Tempo wechseln. Gespeichert und verschickt wird die Aufnahme im Originaltempo.
 

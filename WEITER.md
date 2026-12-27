@@ -1,8 +1,14 @@
 # Reverse Audio v3 am Mac fortsetzen
 
-**Stand 27. Dezember 2026 · v3.0.5 ist live.** [Reverse Audio](https://reverse.peacefulsooth.com/) läuft mit gültigem HTTPS auf Firebase Hosting. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
+**Stand 27. Dezember 2026 · v3.0.6 ist live.** [Reverse Audio](https://reverse.peacefulsooth.com/) läuft mit gültigem HTTPS auf Firebase Hosting. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
 
-## Vorbereitet für v3.0.6
+## Bedienung in v3.0.7 · vorbereitet
+
+- Beim Erstellen und Nachsprechen bleibt die Mikrofontaste im Hochformat unten in der Mitte. Links hört man rückwärts, rechts vorwärts. In der Online-Runde lassen sich Rätsel, Eingabefelder und Tipps darüber scrollen. Bei sehr geringer Höhe, etwa im Querformat mit Tastatur, scrollt die ganze Seite. Die Auflösung zeigt nur die Wiedergabe.
+- Beim Erstellen eines Online-Rätsels entfällt der Hinweis zur Schreibweise. Die Rückfrage vor dem Absenden und die Rückmeldung bei einem Fast-Treffer bleiben erhalten. Den doppelten Neustart in der lokalen Runde ersetzt die vorhandene Taste oben rechts.
+- Alle 71 Tests bestanden. Die Mobiltests messen die Tastenposition vor und nach der Übergabe. Der Zwei-Spieler-Test prüft die Bedienbarkeit der Formulare, das Scrollen nach mehreren Tipps und das Abbrechen der Auflösungsfrage. Auf echten Handys zusätzlich Bildschirmtastatur, Daumenreichweite und Abstand zum unteren Bildschirmrand prüfen.
+
+## Mikrofonstart und Aufnahme in v3.0.6
 
 - Gemeldet wurden eine verzögerte Aufnahmeanzeige, langer stummer Vorlauf und auf Android die Meldung über fehlenden Ton trotz Sprache im Online-Modus. Online und lokal nutzen dieselbe Aufnahme. Die genaue Ursache auf den beiden Geräten ist offen.
 - Beim Drücken startet die Mikrofonanfrage parallel zum Aufbau der Pegelanzeige. „Mikrofon startet …“ erscheint sofort. Der Recorder erfasst die Daten bereits vor „Jetzt sprechen“. Die Anzeige wartet, bis der Browser das Mikrofon freigibt und der erste Pegel ankommt. Bleibt es ruhig, erscheint die Sprechaufforderung nach rund 120 ms, solange der Browser das Mikrofon nicht stummgeschaltet hat. Vor der Mikrofonfreigabe gesprochene Laute sind nicht verfügbar. Beim Loslassen, Abbruch oder spätestens nach zehn Sekunden endet die Aufnahme.
@@ -24,9 +30,9 @@
 
 ## Hosting und DNS
 
-- Das klassische Firebase Hosting liefert die 22 App-Dateien aus [0c1cbaf](https://github.com/NorthEves/reverse-audio/commit/0c1cbaf370b99e72dc4f1f6b810e862237cef21f) aus. Bei der Veröffentlichung von v3.0.5 wurde ausschließlich Hosting aktualisiert. Anschließend wurde die CLI abgemeldet, die leere Kontenliste geprüft und das temporäre Profil entfernt.
+- Das klassische Firebase Hosting liefert die 23 App-Dateien aus [579da2f](https://github.com/NorthEves/reverse-audio/commit/579da2f4f457829c552d868479eec223f2008a69) aus. Bei der Veröffentlichung von v3.0.6 wurde ausschließlich Hosting aktualisiert. Anschließend wurde die CLI abgemeldet, die leere Kontenliste geprüft und das temporäre Profil entfernt.
 - In der Hetzner-Zone wurde am 27. Dezember gegen 02:17 UTC nur der CNAME für `reverse` auf `reverse-audio-8336f.web.app.` gesetzt. Alle drei autoritativen Nameserver sowie Google und Cloudflare lieferten den richtigen Wert. Hauptdomain und E-Mail-Einträge blieben unverändert.
-- Die Hauptadresse lieferte über gültiges HTTPS die Startseite und alle 22 Dateien des Builds bytegenau aus. Im integrierten Browser zeigte einfaches Neuladen noch 3.0.4. Nach Verlassen und erneutem Öffnen zeigte die App in den Einstellungen 3.0.5. Die Spielauswahl war erreichbar. Die Domain ist auch in Firebase Authentication hinterlegt.
+- Die Hauptadresse lieferte über gültiges HTTPS die Startseite und alle 23 Dateien des Builds bytegenau aus. Im integrierten Browser zeigte einfaches Neuladen noch 3.0.5. Nach Verlassen und erneutem Öffnen zeigte die App in den Einstellungen 3.0.6. Die Spielauswahl war erreichbar. Die Domain ist auch in Firebase Authentication hinterlegt.
 
 ## Bereits im echten Projekt geprüft
 
@@ -50,7 +56,7 @@
 
 ## Weitere Abnahme
 
-1. Die bereits installierte Kachel bei aktiver Internetverbindung starten, alle App-Fenster schließen, erneut öffnen und in den Einstellungen auf 3.0.5 prüfen. Die Kachel und ihre Daten behalten. Auf dem iPhone mit Chrome und der Kachel die erste Google-Anmeldung und die Dauer bis zum bestätigten Einladungslink prüfen. Vor und nach der Übergabe über den Lautsprecher auf Tonhöhe, Tempo und Wiedergaberichtung achten.
+1. Die bereits installierte Kachel bei aktiver Internetverbindung starten, alle App-Fenster schließen, erneut öffnen und in den Einstellungen auf 3.0.6 prüfen. Die Kachel und ihre Daten behalten. Auf dem iPhone mit Chrome und der Kachel die erste Google-Anmeldung und die Dauer bis zum bestätigten Einladungslink prüfen. Vor und nach der Übergabe über den Lautsprecher auf Tonhöhe, Tempo und Wiedergaberichtung achten.
 2. Im echten Projekt ein zweites bestätigtes Konto per Einladung einbinden. Bestätigung, einmalige Einlösung und fehlenden Adminzugriff prüfen. Eine Runde samt Rückaudio spielen. Die lokale Speicherung und das Verschwinden der Serverkopien einschließlich der zugehörigen Verbrauchseinträge prüfen.
 3. Auf iPhone und Android Mikrofon, Loslassen, Zehn-Sekunden-Stopp, Lautsprecher, Hintergrundwechsel, Mail-App, Start über die installierte Kachel und Offline-Betrieb prüfen. Vorhandene Aufnahmen beim Wechsel erhalten. Eine Simulation ersetzt die Geräteabnahme nicht.
 4. Die alte Kachel und lokal gespeicherte Aufnahmen sind an die bisherige Adresse gebunden. Vor Änderungen an GitHub Pages einen Übergang absprechen. Bis dahin bleibt `main` bei `726aeed`. Bei Änderungen an App-Dateien die Release-Nummer in [sw.js](sw.js) erhöhen.

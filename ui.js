@@ -289,7 +289,7 @@ document.addEventListener('click', (e) => {
 const wave = () => '<div class="wave" aria-hidden="true">' + '<i></i>'.repeat(48) + '</div>';
 function controls(locked, disabled = false) {
   const play = (back, title, cls = 'soft') =>
-    `<button type="button" class="${cls}" data-play="${back ? 'back' : 'forward'}" aria-pressed="false" ${disabled ? 'disabled' : ''}>${icon('play', 16)}${icon('stop', 16)}${title}</button>`;
+    `<button type="button" class="${cls}" data-play="${back ? 'back' : 'forward'}" aria-pressed="false" ${disabled ? 'disabled' : ''}><span class="play-icon">${icon('play', 16)}${icon('stop', 16)}</span>${title}</button>`;
   return `<div class="row controls">${locked ? play(true, 'Rückwärts anhören', 'purple') : play(true, 'Rückwärts') + play(false, 'Vorwärts')}</div>`;
 }
 function attach(panel, clip, flipped = false, locked = false) {
@@ -327,7 +327,11 @@ export function recorder(el, initial, onClip, { compact = false } = {}) {
   function render(clip) {
     el.className = 'panel recorder' + (compact ? ' compact' : '');
     el.innerHTML = `<div class="row between"><b>${icon('wave', 17)}<span class="capture-label" role="status">${title}</span></b><small class="timer"></small></div>${wave()}
-  <div class="pressarea"><button type="button" class="mic" aria-pressed="false" aria-label="Zum Aufnehmen gedrückt halten">${icon('mic', compact ? 29 : 38)}</button><span class="holdtext">${holdText(clip)}</span></div>${controls(false, !clip)}`;
+  <div class="pressarea">
+    <button type="button" class="mic" aria-pressed="false" aria-label="Zum Aufnehmen gedrückt halten">${icon('mic', 34)}</button>
+    ${controls(false, !clip)}
+    <span class="holdtext">${holdText(clip)}</span>
+  </div>`;
     attach(el, clip);
     const mic = $('.mic', el);
     function rejected(message) {
@@ -375,7 +379,7 @@ export function recorder(el, initial, onClip, { compact = false } = {}) {
     };
     mic.onpointermove = (e) => {
       if (capture?.id !== e.pointerId) return;
-      // On compact screens the microphone can be less than 62 px from the edge.
+      // Keep swipe-to-cancel reachable even at high zoom.
       const distance = Math.min(62, Math.max(24, capture.x - 16));
       if (capture.x - e.clientX >= distance) cancel();
     };

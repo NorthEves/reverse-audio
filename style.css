@@ -405,6 +405,10 @@ input::placeholder {
   min-height: 44px;
   padding: 9px 5px;
 }
+.play-icon {
+  display: grid;
+  place-items: center;
+}
 .controls [data-play='back'] svg:first-of-type {
   transform: scaleX(-1);
 }
@@ -416,16 +420,94 @@ input::placeholder {
 .controls [aria-pressed='false'] svg:last-of-type {
   display: none;
 }
+/* Keep the microphone in its own row. The puzzle, forms and history scroll
+   together above it without disappearing beneath a floating control. */
+#app:has(> .round-content) {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+#app:has(> .round-content) header {
+  margin-bottom: 10px;
+}
+.round-content {
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  margin: 0 -7px;
+  padding: 7px;
+  scroll-padding: 7px;
+}
+.round-content > * {
+  flex-shrink: 0;
+}
+.round-content > .record-art {
+  object-fit: contain;
+  width: 100%;
+  min-height: 0;
+  max-height: 245px;
+  flex: 1 1 0;
+  margin: auto;
+}
+.round-content > #pass,
+.round-content > #reveal,
+.round-content > #sendForm {
+  margin-top: auto;
+}
+.round-content > #puzzle {
+  margin-block: auto;
+}
+.round-content + .recorder {
+  margin-top: 9px;
+  background: linear-gradient(165deg, #24252a, var(--surface) 72%);
+  padding: 15px 16px 13px;
+}
+.recorder .wave {
+  margin: 6px 0 15px;
+  height: 34px;
+}
 .pressarea {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 15px;
-  margin: 27px 0 20px;
+  justify-items: center;
+  row-gap: 13px;
+}
+.pressarea .controls {
+  display: contents;
+}
+.pressarea .controls button {
+  grid-row: 1;
+  background: transparent;
+  border-radius: 12px;
+  padding: 3px 4px;
+  flex-direction: column;
+  font-size: 0.81rem;
+  font-weight: 600;
+  color: var(--white);
+}
+.pressarea .play-icon {
+  width: 44px;
+  height: 44px;
+  background: #37373f;
+  border-radius: 50%;
+}
+.pressarea [aria-pressed='true'] .play-icon {
+  background: var(--white);
+  color: var(--bg);
+}
+.pressarea [data-play='back'] {
+  grid-column: 1;
+}
+.pressarea [data-play='forward'] {
+  grid-column: 3;
 }
 .mic {
-  width: 92px;
-  height: 92px;
+  grid-area: 1 / 2;
+  width: 78px;
+  height: 78px;
   padding: 0;
   border-radius: 50%;
   background: var(--accent);
@@ -445,10 +527,11 @@ input::placeholder {
   pointer-events: none;
 }
 .holdtext {
+  grid-column: 1 / -1;
   min-width: 0;
   text-align: center;
-  color: #d9d9e3;
-  font-size: 0.9rem;
+  color: var(--muted);
+  font-size: 0.84rem;
   font-weight: 550;
 }
 .holding {
@@ -474,15 +557,6 @@ input::placeholder {
 [data-capture] .timer {
   color: var(--ink);
 }
-.compact .mic {
-  width: 64px;
-  height: 64px;
-}
-.compact .pressarea {
-  margin: 15px 0;
-  gap: 12px;
-}
-.compact .wave,
 .player .wave {
   height: 31px;
 }
@@ -538,6 +612,10 @@ dialog::backdrop {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+body:has(.recorder) #toast {
+  bottom: auto;
+  top: max(16px, env(safe-area-inset-top));
+}
 .round-section {
   margin-top: 12px;
   gap: 9px;
@@ -568,6 +646,12 @@ dialog::backdrop {
 }
 #guessForm .primary {
   padding: 10px 14px;
+}
+#guessForm {
+  gap: 5px;
+}
+#guessForm .link {
+  padding: 8px;
 }
 #app[inert] {
   opacity: 0.75;
@@ -637,24 +721,66 @@ dialog::backdrop {
     width: 38px;
     height: 38px;
   }
-  .compact .pressarea {
-    flex-direction: row;
-    margin: 13px 5px;
-    gap: 15px;
+  .round-content + .recorder {
+    padding: 11px 10px;
+    margin-top: 4px;
   }
-  .compact .mic {
-    width: 55px;
-    height: 55px;
-    flex: none;
+  .pressarea {
+    row-gap: 9px;
   }
-  .compact .holdtext {
-    text-align: left;
+  .pressarea .controls button {
+    font-size: 0.77rem;
+    gap: 5px;
+  }
+  .mic {
+    width: 66px;
+    height: 66px;
   }
   .wave,
   .player .wave,
-  .compact .wave {
+  .recorder .wave {
     height: 25px;
     margin: 9px 0;
+  }
+}
+@media (max-height: 680px) {
+  #app:has(> .round-content) {
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(9px, env(safe-area-inset-bottom));
+  }
+  #app:has(> .round-content) header {
+    margin-bottom: 0;
+  }
+  .round-content,
+  .round-content #audio {
+    gap: 7px;
+  }
+  .round-content #puzzle {
+    padding: 10px 12px;
+  }
+  .round-content #puzzle .wave {
+    margin: 6px 0;
+    height: 20px;
+  }
+  .round-content input {
+    padding-block: 10px;
+  }
+  .recorder .wave {
+    height: 18px;
+    margin: 5px 0 9px;
+  }
+}
+/* Allow normal page scrolling in landscape or a very short keyboard viewport. */
+@media (max-height: 485px) {
+  #app:has(> .round-content) {
+    display: block;
+    height: auto;
+  }
+  .record-art {
+    display: none;
+  }
+  .round-content {
+    overflow: visible;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -52,7 +52,7 @@ function home() {
     modal(
       'So funktioniert’s',
       `
-    <p><b>1 · Aufnehmen</b><br>Halte das Mikrofon gedrückt und sprich bis zu zehn Sekunden. Hör dir die Aufnahme an und nimm sie bei Bedarf neu auf.</p>
+    <p><b>1 · Aufnehmen</b><br>Halte unten das Mikrofon gedrückt. Bei „Jetzt sprechen“ kannst du losreden. Lass zum Stoppen los und hör dir die Aufnahme mit den Tasten links und rechts an.</p>
     <p><b>2 · Weitergeben</b><br>Reiche das Handy weiter. Online tippst du zusätzlich die Lösung ein und schickst das Rätsel an einen Freund.</p>
     <p><b>3 · Raten</b><br>Hör rückwärts rein und sprich die Laute nach. Spiele deinen Versuch rückwärts ab. Erkennst du das Wort?</p>
     <p>Lokal ratet ihr mündlich. Online zählt Auflösen als verloren. Beim Lösen oder Aufgeben hört dein Freund deinen letzten Sprechversuch, falls du einen aufgenommen hast.</p>`,
@@ -288,7 +288,7 @@ async function settings(back) {
         <p>Die Aufnahmen auf dem gemeinsamen Handy bleiben auf diesem Gerät. Mit „Neue Runde“ im lokalen Spiel löschst du sie.</p>
         <small id="localSize"></small>
       </section>
-      <small class="center">Reverse Audio · Version 3.0.6</small>
+      <small class="center">Reverse Audio · Version 3.0.7</small>
     </div>`,
   );
   localReady.then(() => {
