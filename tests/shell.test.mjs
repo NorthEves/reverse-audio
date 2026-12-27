@@ -79,6 +79,30 @@ test('Die alte Kachel führt auf die App. Alle statischen Module und Motive lieg
   }
 });
 
+test('App-Symbole für Browser, iOS und Android passen zu Manifest und Startseite', async () => {
+  const manifest = JSON.parse(await read('manifest.json'));
+  const html = await read('index.html');
+  assert.equal(manifest.display, 'standalone');
+  assert.match(html, /rel="apple-touch-icon" sizes="180x180" href="\.\/icon-apple\.png"/);
+  assert.match(html, /rel="icon"[^>]+href="\.\/icon-192\.png"/);
+  for (const [file, side, purpose] of [
+    ['icon-apple.png', 180],
+    ['icon-192.png', 192, 'any'],
+    ['icon.png', 512, 'any'],
+    ['icon-maskable.png', 512, 'maskable'],
+  ]) {
+    const png = await readFile(new URL(file, root));
+    assert.equal(png.toString('ascii', 1, 4), 'PNG');
+    assert.equal(png.readUInt32BE(16), side);
+    assert.equal(png.readUInt32BE(20), side);
+    if (!purpose) continue;
+    const item = manifest.icons.find(icon => icon.src === file);
+    assert.equal(item.sizes, side + 'x' + side);
+    assert.equal(item.type, 'image/png');
+    assert.equal(item.purpose || 'any', purpose);
+  }
+});
+
 test('Firebase Hosting enthält nur den Service Worker und alle Dateien für den Offline-Start', async t => {
   const scope = hostingScope;
   const { hosting } = JSON.parse(await read('firebase.json'));

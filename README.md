@@ -13,6 +13,8 @@ Mit **0,5×** oder **0,75×** hörst du die Aufnahme langsamer, während die Sti
 - **Lokal spielen** funktioniert auf einem gemeinsamen Handy. Haltet das Mikrofon gedrückt, lasst zum Stoppen los und gebt das Handy weiter. Nach zehn Sekunden endet die Aufnahme automatisch. Ratet mündlich und vergleicht eure Stimmen beim Auflösen.
 - **Online spielen** verbindet zwei Freunde. Pro Richtung dürfen gleichzeitig fünf Rätsel offen sein. Ihr seht die Tipps und Ergebnisse in eurem Verlauf. Nur der letzte Sprechversuch geht beim Lösen oder Aufgeben zurück, sofern es einen gibt.
 
+Du kannst sofort im Browser spielen. Wenn dein Browser die Installation anbietet, findest du unter den Spielmodi eine kleine Taste. Auf dem iPhone zeigt **Zum Home-Bildschirm** die Schritte für Chrome oder Safari. Über **×** blendest du den Hinweis für diesen Browser aus. Die Option bleibt in den Einstellungen erreichbar. In der installierten App entfällt sie.
+
 Über **Freund einladen** bekommst du einen persönlichen Link, sobald der Server ihn bestätigt hat. Wenn du die Ansicht währenddessen schließt und gleich wieder öffnest, läuft dieselbe Anfrage weiter. Jeder Link ist einmal einlösbar. Mit **Link für eine weitere Person** erhältst du einen neuen Link.
 
 ## Stand von v3
@@ -36,6 +38,7 @@ npx --yes firebase-tools@16.0.1 emulators:exec --only auth,firestore --project d
 node --test tests/upgrade.mjs
 node --test tests/local-play.mjs
 node --test tests/mobile-record.mjs
+node --test tests/install.mjs
 ```
 
 Der [Zwei-Spieler-Test](tests/play.mjs) läuft lokal unter `/` wie auf Firebase Hosting und unter `/reverse-audio/` wie auf GitHub Pages. Zwei getrennte Chromium-Profile prüfen die Anmeldung über Testlinks, das Einlösen einer Einladung nach einem Neustart, eine Runde mit simuliertem Mikrofon, die gesperrte Wiedergaberichtung, einen Fehlversuch, einen Fast-Treffer, die Lösung und das Rückaudio. Unter `/` misst der Test auch Dauer und Tonfolge der beiden beim jeweiligen Empfänger gespeicherten Dateien.
@@ -45,6 +48,8 @@ Der [Kacheltest](tests/upgrade.mjs) braucht einen Git-Klon mit dem Commit `726ae
 Der [lokale Tontest](tests/local-play.mjs) nimmt zwei Prüftöne auf. Er misst Tonhöhe, Reihenfolge und Dauer bei allen drei Tempi in beiden Richtungen. Er läuft mit reduzierter Bewegung in Chromium und in WebKit mit den Browserkennungen von Chrome auf dem iPhone und einer installierten Kachel. Das Mikrofon und der Lautsprecher eines echten iPhones müssen separat geprüft werden.
 
 Der [mobile Aufnahmetest](tests/mobile-record.mjs) simuliert einen langsamen Mikrofonstart, zu frühes Loslassen, leeren Vorlauf, echte Stille und eine trotz Signal stumme Recorder-Datei. Er prüft die gespeicherten Töne in Chromium und WebKit. Der lokale Audiopuffer in [capture.js](capture.js) steht nur während des Aufnahmevorgangs zur Verfügung. Er wird weder als zweite Datei gespeichert noch separat verschickt.
+
+Der [Installationstest](tests/install.mjs) prüft in separaten Browserprofilen die Anleitung, den Aufruf des Systemdialogs, das Ausblenden und den Start über die Kachel. Er simuliert die Rückmeldung des Betriebssystems. Zum erneuten Erzeugen der App-Symbole aus [tape.svg](tape.svg) nach einer Änderung der Grafik genügt `node tools/build-icons.mjs` mit Playwright und Chromium. Die fertigen PNGs liegen im Repository.
 
 ## Adresse und Hosting
 

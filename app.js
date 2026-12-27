@@ -5,6 +5,7 @@ import { boot, login } from './login.js';
 import { friends } from './friends.js';
 import { rounds } from './online.js';
 import { administration } from './manage.js';
+import { showInstall } from './install.js';
 
 const localReady = restore();
 const query = () => new URL(location.href).searchParams;
@@ -31,6 +32,7 @@ function home() {
         <h1>Wie spielt ihr?</h1>
         ${mode('local', 'Lokal spielen', 'Zusammen an einem Handy', 'users', 'primary')}
         ${mode('online', 'Online spielen', 'Rätsel an Freunde schicken', 'globe', 'purple')}
+        <div id="installOffer" hidden></div>
       </div>
     </div>
     ${button('help', 'So funktioniert’s', 'link', 'help')}`,
@@ -48,6 +50,7 @@ function home() {
   });
   bind('online', online);
   bind('settings', () => settings(home));
+  showInstall();
   bind('help', () =>
     modal(
       'So funktioniert’s',
@@ -288,9 +291,11 @@ async function settings(back) {
         <p>Die Aufnahmen auf dem gemeinsamen Handy bleiben auf diesem Gerät. Mit „Neue Runde“ im lokalen Spiel löschst du sie.</p>
         <small id="localSize"></small>
       </section>
-      <small class="center">Reverse Audio · Version 3.0.7</small>
+      <div id="installSettings" hidden></div>
+      <small class="center">Reverse Audio · Version 3.0.8</small>
     </div>`,
   );
+  showInstall();
   localReady.then(() => {
     if (current()) $('#localSize').textContent = 'Belegter Speicher · ' + size(localBytes());
   });

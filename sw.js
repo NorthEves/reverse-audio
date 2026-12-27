@@ -1,18 +1,21 @@
 // Bump the release together with every change to the files in the shell.
 const scope = self.registration.scope;
 const prefix = 'reverse-audio-shell:' + scope + ':';
-const release = prefix + '3.0.7';
+const release = prefix + '3.0.8';
 const index = new URL('index.html', scope).href;
 const shell = new Set(
   [
     'index.html',
     'manifest.json',
-    'icon.svg',
+    'icon-apple.png',
+    'icon-maskable.png',
     'icon.png',
+    'icon-192.png',
     'tape.svg',
     'style.css',
     'metrics.css',
     'app.js',
+    'install.js',
     'ui.js',
     'audio.js',
     'capture.js',

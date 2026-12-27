@@ -5,9 +5,10 @@ const root = join(import.meta.dirname, '..');
 // Keep an explicit allowlist. The repository and the Firebase CLI cache
 // contain files that must never be served, even on a preview channel.
 const files = [
-  'index.html', 'sw.js', 'manifest.json', 'icon.svg', 'icon.png', 'tape.svg',
+  'index.html', 'sw.js', 'manifest.json', 'tape.svg',
+  'icon.png', 'icon-192.png', 'icon-maskable.png', 'icon-apple.png',
   'style.css', 'metrics.css', 'app.js', 'ui.js', 'audio.js', 'capture.js', 'local.js',
-  'online.js', 'friends.js', 'login.js', 'manage.js', 'metrics.js',
+  'online.js', 'friends.js', 'login.js', 'install.js', 'manage.js', 'metrics.js',
   'firebase-config.js', 'cloud.js', 'game.js', 'proof.js', 'vault.js',
 ];
 

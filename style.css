@@ -316,6 +316,64 @@ input::placeholder {
 #help {
   margin: 16px auto 0;
 }
+#installOffer {
+  display: flex;
+  align-self: center;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+}
+#installOffer button {
+  min-height: 44px;
+  border-radius: 22px;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+#installOffer #installApp {
+  color: #dedee9;
+}
+#installOffer #installApp svg {
+  color: var(--purple);
+}
+#installOffer #hideInstall {
+  flex: none;
+  width: 44px;
+  padding: 0;
+  position: relative;
+}
+#hideInstall::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 20px;
+  border-left: 1px solid #494950;
+}
+#installSettings button {
+  width: 100%;
+}
+.install-steps {
+  padding-left: 1.4em;
+  color: var(--muted);
+}
+.install-steps li {
+  margin-bottom: 12px;
+  padding-left: 4px;
+}
+.install-steps li::marker {
+  color: var(--purple);
+  font-weight: 700;
+}
+.install-steps b {
+  color: var(--white);
+}
+@media (max-width: 849px) {
+  .welcome:has(#installOffer:not([hidden])) .tape {
+    --home-ui: 464px;
+    max-height: clamp(72px, 100svh - var(--home-ui) - max(17px, env(safe-area-inset-top)) - max(28px, env(safe-area-inset-bottom)), 31svh);
+  }
+}
 .speed {
   display: flex;
   padding: 3px;
@@ -686,6 +744,9 @@ body:has(.recorder) #toast {
   }
 }
 @media (max-width: 365px), (max-height: 710px) {
+  .welcome:has(#installOffer:not([hidden])) .tape {
+    --home-ui: 414px;
+  }
   #app {
     padding-left: 13px;
     padding-right: 13px;

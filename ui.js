@@ -23,6 +23,7 @@ const paths = {
   plus: 'M5 12h14M12 5v14',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 15v2',
   share: 'M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2',
+  install: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   mail: 'M2 5h20v14H2zM3 6l9 7 9-7',
   clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
   copy: 'M9 9h12v12H9zM15 5V3H3v12h2',
