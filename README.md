@@ -9,6 +9,8 @@ Sprich ein Wort oder einen Satz ein. Dein Mitspieler hört die Aufnahme rückwä
 
 ## Stand von v3
 
+**[Hier weiterarbeiten](WEITER.md)** führt zum aktuellen Übergabestand, den geprüften Funktionen und der noch offenen Firebase-Einrichtung.
+
 Die [bisherige App](https://northeves.github.io/reverse-audio/) bleibt bis zum Wechsel erreichbar. Dieser Zweig enthält die neue Oberfläche und die Firebase-Anbindung. Die [Interviewdatei](Reverse-Audio-v3-Interview.md) hält die Spielregeln und den damaligen Stand vor der Umsetzung fest.
 
 Zum Ausprobieren des lokalen Spiels genügt im Projektordner `python3 -m http.server 4173 --bind 127.0.0.1`. Öffne [die lokale Adresse](http://127.0.0.1:4173/). Es ist kein Build nötig. Das Spiel speichert die Aufnahme im jeweiligen Browser. Beim Wechsel auf die bisherige Webadresse bleiben dort vorhandene Aufnahmen im selben Browserprofil erhalten.
