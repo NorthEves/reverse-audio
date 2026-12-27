@@ -22,6 +22,7 @@ const paths = {
   chart: 'M5 20v-7m7 7V4m7 16V9',
   plus: 'M5 12h14M12 5v14',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 15v2',
+  eye: 'M2 12Q12 -3 22 12Q12 27 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   share: 'M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2',
   install: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   mail: 'M2 5h20v14H2zM3 6l9 7 9-7',
@@ -289,9 +290,9 @@ document.addEventListener('click', (e) => {
 });
 const wave = () => '<div class="wave" aria-hidden="true">' + '<i></i>'.repeat(48) + '</div>';
 function controls(locked, disabled = false) {
-  const play = (back, title, cls = 'soft') =>
-    `<button type="button" class="${cls}" data-play="${back ? 'back' : 'forward'}" aria-pressed="false" ${disabled ? 'disabled' : ''}><span class="play-icon">${icon('play', 16)}${icon('stop', 16)}</span>${title}</button>`;
-  return `<div class="row controls">${locked ? play(true, 'Rückwärts anhören', 'purple') : play(true, 'Rückwärts') + play(false, 'Vorwärts')}</div>`;
+  const play = (back, title) =>
+    `<button type="button" class="${back ? 'purple' : 'soft'}" data-play="${back ? 'back' : 'forward'}" aria-pressed="false" ${disabled ? 'disabled' : ''}><span class="play-icon">${icon('play', 16)}${icon('stop', 16)}</span>${title}</button>`;
+  return `<div class="row controls">${locked ? play(true, 'Rückwärts anhören') : play(true, 'Rückwärts') + play(false, 'Vorwärts')}</div>`;
 }
 function attach(panel, clip, flipped = false, locked = false) {
   display(panel, clip, flipped);

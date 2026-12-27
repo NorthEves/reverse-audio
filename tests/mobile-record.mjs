@@ -165,6 +165,26 @@ function checkNotes(t, clip, label) {
   assert.ok(clip.duration > 0.45 && clip.duration < 0.8);
 }
 
+// On the recorder the round icon carries the fill. Players use the entire button.
+async function checkColors(page, reverse) {
+  const colors = await page.locator('[data-play]').evaluateAll(buttons => buttons.map(button => {
+    const icon = getComputedStyle(button.querySelector('.play-icon')).backgroundColor;
+    const fill = icon === 'rgba(0, 0, 0, 0)' ? getComputedStyle(button).backgroundColor : icon;
+    return [button.dataset.play, fill];
+  }));
+  for (const [direction, fill] of colors) {
+    const [r, g, b, alpha = 1] = fill.match(/[\d.]+/g).map(Number);
+    assert.ok(alpha > 0, 'Fehlende Farbfläche · ' + direction);
+    const spread = Math.max(r, g, b) - Math.min(r, g, b);
+    if (direction === 'back') {
+      assert.ok(spread > 25, 'Rückwärts farbig · ' + fill);
+      reverse ??= fill;
+      assert.equal(fill, reverse, 'Einheitliche Rückwärtsfarbe');
+    } else assert.ok(spread < 16, 'Vorwärts grau · ' + fill);
+  }
+  return reverse;
+}
+
 const profiles = [
   [chromium, 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Mobile Safari/537.36'],
   [webkit, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'],
@@ -197,6 +217,7 @@ for (const [engine, userAgent] of profiles) {
     const live = await hold(page, 'normal');
     await page.waitForSelector('#pass:enabled');
     await checkMic(page, 'Mit Original', position);
+    const reverse = await checkColors(page);
     const clip = await t.waitFor(() => page.evaluate(signal), { timeout: 2000 });
     checkNotes(t, clip, 'Bereit nach ' + Math.round(live * 1000) + ' ms');
     assert.ok(live >= 0.04 && live < 0.7);
@@ -218,6 +239,40 @@ for (const [engine, userAgent] of profiles) {
     assert.ok(await page.evaluate(signal, 'encoder'), 'Der simulierte Encoderfehler muss eine stumme Datei liefern');
     const recovered = await t.waitFor(() => page.evaluate(signal, 'b'), { timeout: 2000 });
     checkNotes(t, recovered, 'Wiederhergestellt');
-    await checkMic(page, 'Mit Sprechversuch', position);
+
+    async function checkAttempt(stage) {
+      await checkMic(page, stage, position);
+      await page.waitForSelector('#puzzle [data-play=back]:enabled');
+      await page.waitForSelector('#take [data-play=forward]:enabled');
+      assert.equal(await page.locator('#puzzle [data-play=forward]').count(), 0);
+      assert.deepEqual(await page.evaluate(signal), clip);
+      assert.deepEqual(await page.evaluate(signal, 'b'), recovered);
+      await checkColors(page, reverse);
+    }
+    await checkAttempt('Mit Sprechversuch');
+    await page.tap('#reveal');
+    await page.tap('#dialog[open] #dismiss');
+    await checkAttempt('Nach Abbruch');
+    for (const action of ['#back', '#tryAgain']) {
+      await page.tap('#reveal');
+      await page.waitForSelector('#dialog[open]');
+      assert.equal(await page.locator('#puzzle [data-play=forward]').count(), 0);
+      await page.tap('#confirm');
+      await page.waitForSelector('#tryAgain');
+      if (action === '#back') {
+        await page.reload();
+        await page.tap('#local');
+      }
+      await page.waitForSelector('.step');
+      assert.equal(await page.innerText('.step'), '03 / Auflösung', 'Auflösung vor ' + action);
+      await page.waitForSelector('#puzzle [data-play=forward]:enabled');
+      await page.waitForSelector('#take [data-play=forward]:enabled');
+      await checkColors(page, reverse);
+      await page.tap(action);
+      await checkAttempt('Nach ' + action);
+      await page.reload();
+      await page.tap('#local');
+      await checkAttempt('Fortgesetzt nach ' + action);
+    }
   });
 }

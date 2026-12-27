@@ -2,6 +2,12 @@
 
 **Stand 27. Dezember 2026 · v3.0.9 ist live.** [Reverse Audio](https://reverse.peacefulsooth.com/) läuft mit gültigem HTTPS auf Firebase Hosting. [GitHub Pages](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. Auf [reverse-audio-v3](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) weiterarbeiten und neuere Änderungen vorab abgleichen.
 
+## Nachsprechen und drei offene Rätsel je Richtung in v3.0.10 · vorbereitet
+
+- Die neue Vorgabe ersetzt die fünf Plätze aus Kapitel 5 und 10 des ursprünglichen Interviews. Pro Freund kann jeder drei Rätsel gleichzeitig offen haben. Die App und die Firestore-Regeln prüfen das Limit beim Senden. Wer noch vier oder fünf offene Rätsel hat, kann sie zu Ende spielen. Die App löscht dafür keine Runden. Unter drei eigenen offenen Rätseln wird ein Platz frei. Die Gegenrichtung bleibt unabhängig.
+- In allen lokalen und Online-Ansichten ist **Rückwärts** lila und **Vorwärts** neutral grau. In Schritt 02 steht **Auflösen** dezent neben der Frage. Über dem Mikrofon wechselt der Hinweis nach dem ersten Versuch. Die Rückfrage bietet **Weiter raten** an. Beim Zurückgehen von Schritt 03 nach 02 bleibt der Versuch erhalten und das Original ist wieder nur rückwärts abspielbar. Die Online-Wertung bleibt unverändert.
+- Der Übergang speichert den Schritt vor dem Anzeigen der nächsten Ansicht. Sofortiges Neuladen nach dem Auflösen stellte im ersten Chromium-Test noch Schritt 02 wieder her. Nach der Korrektur bestand der Test dreimal in Folge. Die Kontrollen wurden auf simulierten Bildschirmen bis hinunter zu 320 × 568 geprüft.
+
 ## Installationsanleitung in v3.0.9
 
 - Maßgeblich ist der aktuelle Öffnungsmodus. Auf der Browser-Startseite bleiben **App installieren** und eine kurze Anleitung sichtbar. Auch nach „Verstanden“, einem abgebrochenen Systemdialog und erneutem Öffnen findet man die Taste wieder. Das frühere × entfällt. Alte Markierungen im lokalen Speicher werden ignoriert. In der eigenständigen App verschwinden Taste und Anleitung, auch in den Einstellungen.
@@ -63,7 +69,7 @@
 
 - Die Anmeldung bewahrt Einladungen auch beim Einfügen eines Mail-Links nach einem Neustart. Anmeldecodes werden vor dem Verbindungsaufbau aus der Adresse entfernt. Die manuelle Google-Verknüpfung prüft die Identität des bestätigten Kontos.
 - Nach geprüfter lokaler Speicherung bleibt ein Clip bei ausstehender Löschbestätigung abspielbar. Eine noch offene Bestätigung wird als solche angezeigt.
-- 64 Tests mit Node.js und lokalen Firebase-Emulatoren bestanden. Dazu gehören Mikrofonstart, Abbruch, Signalverlust, schnelle Sprechversuche, Speicherfehler, die simulierte Google-Bestätigung nach 15 Sekunden, Wiederaufnahme aus dem Hintergrund, Wiedergaberichtung, Offline-Start unter `/`, App-Symbole, fünf Plätze pro Richtung, Einladungsrennen, verlorene Bestätigungen, Berechtigungen, Registrierungspause, Löschen nach lokaler Speicherung, Gerätewechsel und Wertung.
+- 66 Tests mit Node.js und lokalen Firebase-Emulatoren bestanden. Dazu gehören Mikrofonstart, Abbruch, Signalverlust, schnelle Sprechversuche, Speicherfehler, die simulierte Google-Bestätigung nach 15 Sekunden, Wiederaufnahme aus dem Hintergrund, Wiedergaberichtung, Offline-Start unter `/`, App-Symbole, drei Plätze pro Richtung, ältere Runden über dem Limit, Einladungsrennen, verlorene Bestätigungen, Berechtigungen, Registrierungspause, Löschen nach lokaler Speicherung, Gerätewechsel und Wertung.
 - Drei Chromium-Tests bestanden. Zwei getrennte Profile spielten mit simuliertem Mikrofon und Testlinks jeweils eine Runde unter `/` und unter `/reverse-audio/`. Der dritte Test prüfte das Update vom echten v2.2-Commit unter derselben Adresse. Nach unterbrochenem Download erscheint **Erneut laden**. Nach dem Wiederholen startet v3 offline und spielt die gespeicherte Aufnahme geschützt rückwärts sowie nach Auflösung vorwärts ab.
 
 - Der [Tontest](tests/local-play.mjs) bestand in Chromium und in WebKit mit den Kennungen für Chrome auf dem iPhone und für die Kachel. Er prüft bei reduzierter Bewegung Tonhöhe, Dauer, Tonfolge und Wiedergaberichtung vor und nach der Übergabe. Im installierten Mac-Chrome brach die Browserverbindung beim längeren Test zu v3.0.4 ab. Eine kurze Tonfolge durchlief alle vier Prüfungen auch dort.

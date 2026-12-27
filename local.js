@@ -1,4 +1,4 @@
-import { $, button, screen, bind, ask, notify, player, recorder, speeds, icon } from './ui.js';
+import { $, button, screen, bind, ask, modal, notify, player, recorder, speeds, icon, silence } from './ui.js';
 
 // Keep v2's database name, object store and clip keys. Persist phase changes
 // in the same transaction so resuming can't unlock the original by accident.
@@ -68,27 +68,49 @@ export function local(home) {
   const { a, b, phase } = state,
     creating = phase === 'create',
     solved = phase === 'reveal';
+  // Stop the original immediately. Commit the step before showing the next
+  // screen so reopening it can't restore the previous playback permissions.
+  async function changePhase(phase) {
+    if (!current()) return;
+    silence();
+    const app = $('#app');
+    app.inert = true;
+    try {
+      await save({ phase });
+    } finally {
+      app.inert = false;
+    }
+    if (current()) local(home);
+  }
+  const practice = () => changePhase('solve');
   const reset = button('restart', '', 'circle', 'repeat', 'aria-label="Neue Runde"');
   const current = screen(
     'Lokal spielen',
-    home,
-    `<div class="stack${solved ? '' : ' round-content'}">
+    solved ? practice : home,
+    `<div class="stack ${solved ? 'local-result' : 'round-content'}">
   <div class="row between"><span class="step">${creating ? '01 / Rätsel' : solved ? '03 / Auflösung' : '02 / Nachsprechen'}</span>${speeds()}</div>
-  <div><h1>${creating ? 'Sprich etwas ein' : solved ? 'So klang das Original' : 'Was hörst du?'}</h1>
-   <p>${creating ? 'Dein Mitspieler darf noch nicht mithören.' : solved ? 'Vergleicht das Original mit deinem Versuch.' : 'Hör rückwärts rein und sprich die Laute nach.'}</p></div>
-  ${creating ? b ? '<div id="prior"></div>' : '<img class="record-art" src="./tape.svg" alt="">' : ''}
-  ${!creating ? '<section id="puzzle"></section>' : ''}
-  ${solved ? '<section id="take"></section>' : ''}
   ${
     creating
-      ? button('pass', 'Handy weitergeben ' + icon('next'), 'primary', '', a ? '' : 'disabled')
+      ? `<div><h1>Sprich etwas ein</h1><p>Dein Mitspieler darf noch nicht mithören.</p></div>
+        ${b ? '<div id="prior"></div>' : '<img class="record-art" src="./tape.svg" alt="">'}
+        ${button('pass', 'Handy weitergeben ' + icon('next'), 'primary', '', a ? '' : 'disabled')}`
       : solved
-        ? button('start', 'Neue Runde', 'primary', 'repeat')
-        : button('reveal', 'Auflösen', 'primary')
+        ? `<div><h1>So klang das Original</h1>
+          <p>${b ? 'Vergleicht eure Aufnahmen.' : 'Hör dir das Original jetzt vorwärts an.'}</p></div>
+          <section id="puzzle"></section>
+          ${b ? '<section id="take"></section>' : ''}
+          ${button('tryAgain', b ? 'Noch mal nachsprechen' : 'Zurück zum Nachsprechen', 'soft', 'mic')}
+          ${button('start', 'Neue Runde', 'primary', 'repeat')}`
+        : `<div class="solve-title row between">
+            <h1>Was hörst du?</h1>
+            ${button('reveal', 'Auflösen', 'link', 'eye', 'aria-haspopup="dialog"')}
+          </div>
+          <section id="puzzle"></section>
+          <p id="solveHint" role="status"></p>`
   }
  </div>
  ${solved ? '' : '<section id="take"></section>'}`,
-    reset,
+    solved ? '' : reset,
   );
   function restart() {
     if (!hasLocal()) return notify('Du kannst direkt aufnehmen.');
@@ -111,23 +133,36 @@ export function local(home) {
     });
     if (b) player($('#prior'), b, 'Gespeicherter Versuch');
     bind('pass', () => {
-      if (!state.a) return;
-      // Immediately stop the preview and hide forward playback, even while
-      // IndexedDB is still persisting the handoff.
-      const saving = save({ phase: 'solve' });
-      if (current()) local(home);
-      return saving;
+      if (state.a) return practice();
     });
   } else {
     player($('#puzzle'), a, solved ? 'Original' : 'Rätsel', { locked: !solved });
     if (solved) {
       if (b) player($('#take'), b, 'Dein Versuch');
-      else $('#take').remove();
+      bind('tryAgain', practice);
     } else {
-      recorder($('#take'), b, (clip) => save({ b: clip }), { compact: true });
-      bind('reveal', async () => {
-        await save({ phase: 'reveal' });
-        if (current()) local(home);
+      const hint = $('#solveHint');
+      const next = () => {
+        hint.innerHTML = state.b
+          ? 'Hör deinen Versuch <b class="lavender">rückwärts</b> an.<br>Erkennst du die Lösung?'
+          : 'Halte das Mikrofon gedrückt und sprich die Laute nach.';
+      };
+      next();
+      recorder($('#take'), b, (clip) => {
+        const saving = save({ b: clip });
+        next();
+        return saving;
+      }, { compact: true });
+      bind('reveal', () => {
+        silence();
+        modal(
+          'Jetzt auflösen?',
+          '<p>Du kannst das Original vorwärts anhören und weiter nachsprechen.</p>',
+          'Auflösen',
+          () => changePhase('reveal'),
+          'Weiter raten',
+        );
+        $('#dismiss').focus({ preventScroll: true });
       });
     }
   }

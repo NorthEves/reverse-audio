@@ -227,6 +227,44 @@ async function record(page, delayed, role) {
   await recordingButton(page, role + ' nach der Aufnahme');
 }
 
+// Recorder buttons carry the fill on their circular icon. Players can use
+// the whole button instead. Compare the rendered fill across both profiles.
+async function playbackColors(page, panel, reverse, locked = false) {
+  const controls = page.locator(panel);
+  await controls.locator('[data-play=back]:enabled').waitFor();
+  if (!locked) await controls.locator('[data-play=forward]:enabled').waitFor();
+  const colors = await controls.locator('[data-play]:visible').evaluateAll(buttons => buttons.map(button => {
+    const icon = getComputedStyle(button.querySelector('.play-icon')).backgroundColor;
+    const fill = icon === 'rgba(0, 0, 0, 0)' ? getComputedStyle(button).backgroundColor : icon;
+    return [button.dataset.play, fill];
+  }));
+  assert.deepEqual(colors.map(([direction]) => direction).sort(), locked ? ['back'] : ['back', 'forward']);
+  for (const [direction, fill] of colors) {
+    const [r, g, b, alpha = 1] = fill.match(/[\d.]+/g).map(Number);
+    const high = Math.max(r, g, b), low = Math.min(r, g, b);
+    assert.ok(alpha >= 0.9, `${panel} · ${direction} ohne deckende Fläche · ${fill}`);
+    if (direction === 'back') {
+      assert.ok(high - low >= 40, `${panel} · Rückwärts deutlich farbig · ${fill}`);
+      reverse ??= fill;
+      assert.equal(fill, reverse, panel + ' · Einheitliche Rückwärtsfarbe');
+    } else {
+      assert.ok(high - low <= 16 && low >= 20 && high <= 230, `${panel} · Vorwärts grau · ${fill}`);
+    }
+  }
+  return reverse;
+}
+
+async function checkSlots(sender, receiver, count) {
+  for (const [page, title] of [[sender, 'Von dir'], [receiver, 'Für dich']]) {
+    const section = page.locator('#history .round-section').filter({
+      has: page.getByRole('heading', { name: title, exact: true }),
+    });
+    await section.getByText(`${count} von 3 offen`, { exact: true }).waitFor();
+    assert.equal(await section.locator('[data-status=open]').count(), count, title);
+    assert.equal(await page.isDisabled('#newRound'), page === sender && count === 3, title);
+  }
+}
+
 for (const path of ['/', '/reverse-audio/']) {
   test(`Zwei getrennte Spieler vom Anmeldelink bis zum letzten Sprechversuch unter ${path}`, { timeout: 120000 }, async (t) => {
     assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080');
@@ -246,8 +284,15 @@ for (const path of ['/', '/reverse-audio/']) {
     }
     const suffix = randomUUID().slice(0, 8);
     await signIn(a, base, 'anna' + suffix);
+    // Let the first friends snapshot replace the loading line before clicking.
+    // The taller empty state can otherwise move the invite button during a tap.
+    await a.locator('#friends').getByRole('heading', { name: 'Noch keine Freunde' }).waitFor();
     const started = performance.now();
     await a.click('#invite');
+    await a.waitForSelector('#invite-link');
+    await a.waitForSelector('#share-url, #invite-link [role=alert]');
+    if (await a.locator('#invite-link [role=alert]').count())
+      assert.fail(await a.innerText('#invite-link [role=alert]'));
     const invite = await a.inputValue('#share-url');
     t.diagnostic('Klick bis zum bestätigten Einladungslink im Emulator: ' +
       Math.round(performance.now() - started) + ' ms');
@@ -255,19 +300,36 @@ for (const path of ['/', '/reverse-audio/']) {
     await signIn(b, base, 'ben' + suffix, invite);
     await a.click('#back');
     await Promise.all([a, b].map((p) => p.click('#friend0')));
+    await checkSlots(a, b, 0);
     await a.click('#newRound');
     await a.waitForSelector('#answer');
     assert.doesNotMatch(await a.textContent('#app'), /Prüfe die Schreibweise/i);
     await record(a, delayed, 'Rätsel');
+    const reverse = await playbackColors(a, '#take');
     await a.fill('#answer', 'Fahrrad');
     await checkForm(a, ['#answer', '#send']);
     await a.click('#send');
     await a.click('#confirm');
-    await Promise.all([a, b].map((p) => p.click('[data-round][data-status=open]')));
-    await b.waitForSelector('#puzzle [data-play=back]');
+    await checkSlots(a, b, 1);
+    const first = await a.getAttribute('[data-round][data-status=open]', 'data-round');
+    // Fill the sender's remaining places on the primary route. Keep playing
+    // the original round by id, independent of the order of live updates.
+    const total = path === '/' ? 3 : 1;
+    for (let count = 2; count <= total; count++) {
+      await a.click('#newRound');
+      await record(a, delayed, 'Rätsel ' + count);
+      await a.fill('#answer', 'Rätsel ' + count);
+      await a.click('#send');
+      await a.click('#confirm');
+      await checkSlots(a, b, count);
+    }
+    await Promise.all([a, b].map((p) => p.click(`[data-round="${first}"][data-status=open]`)));
+    await playbackColors(a, '#puzzle', reverse);
+    await playbackColors(b, '#puzzle', reverse, true);
     assert.equal(await b.locator('#puzzle [data-play=forward]').count(), 0);
     if (delayed) t.diagnostic('Empfangenes Rätsel · ' + await received(b, 'original', [720, 360]));
     await record(b, delayed, 'Sprechversuch');
+    await playbackColors(b, '#take', reverse);
     await b.click('#reveal');
     await b.waitForSelector('#dialog[open]');
     await b.click('#dismiss');
@@ -289,11 +351,14 @@ for (const path of ['/', '/reverse-audio/']) {
     if (delayed) t.diagnostic('Empfangener Versuch · ' + await received(a, 'attempt', [440, 880]));
     for (const page of [a, b]) {
       assert.equal(await page.locator('.mic:visible').count(), 0, 'Nach Rundenende keine Aufnahmetaste');
+      await playbackColors(page, '#puzzle', reverse);
+      await playbackColors(page, '#take', reverse);
       await page.locator('#wrong').filter({ hasText: '1 Fehlversuch' }).waitFor();
       assert.match(await page.innerText('#solution'), /Fahrrad/);
       assert.equal(await page.locator('.guess').count(), 3);
       await page.click('#back');
       await page.waitForSelector('[data-round][data-status=solved]');
     }
+    await checkSlots(a, b, total - 1);
   });
 }

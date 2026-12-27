@@ -122,8 +122,9 @@ service cloud.firestore {
         let round = getAfter(path).data;
         let field = round.from == old.a ? 'openA' : 'openB';
         return validCode(p.last) && p.diff(old).affectedKeys().hasOnly(['last', field])
-          && p[field] is list && p[field].size() <= 5
-          && ((!exists(path) && round.status == 'open' && p[field] == old[field].concat([p.last]))
+          && p[field] is list
+          && ((!exists(path) && round.status == 'open' && p[field].size() <= 3
+               && p[field] == old[field].concat([p.last]))
            || (p.last in old[field] && get(path).data.status == 'open' && round.status != 'open'
                && p[field] == old[field].removeAll([p.last])));
       }

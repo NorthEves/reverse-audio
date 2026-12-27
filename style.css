@@ -461,10 +461,6 @@ input::placeholder {
 .controls [data-play='back'] svg:first-of-type {
   transform: scaleX(-1);
 }
-.controls [aria-pressed='true'] {
-  background: var(--white);
-  color: var(--bg);
-}
 .controls [aria-pressed='true'] svg:first-of-type,
 .controls [aria-pressed='false'] svg:last-of-type {
   display: none;
@@ -501,12 +497,27 @@ input::placeholder {
   margin: auto;
 }
 .round-content > #pass,
-.round-content > #reveal,
 .round-content > #sendForm {
   margin-top: auto;
 }
 .round-content > #puzzle {
   margin-block: auto;
+}
+.solve-title #reveal {
+  flex: none;
+  min-height: 44px;
+  padding: 8px;
+  gap: 6px;
+  font-weight: 600;
+}
+.solve-title h1 {
+  font-size: clamp(1.47rem, 8vw, 2.25rem);
+}
+#solveHint {
+  align-self: center;
+  text-align: center;
+  max-width: 34ch;
+  text-wrap: balance;
 }
 .round-content + .recorder {
   margin-top: 9px;
@@ -543,12 +554,13 @@ input::placeholder {
   background: #37373f;
   border-radius: 50%;
 }
-.pressarea [aria-pressed='true'] .play-icon {
-  background: var(--white);
-  color: var(--bg);
-}
-.pressarea [data-play='back'] {
+.pressarea .controls [data-play='back'] {
   grid-column: 1;
+  color: var(--purple);
+}
+.pressarea [data-play='back'] .play-icon {
+  background: var(--purple);
+  color: #1a102f;
 }
 .pressarea [data-play='forward'] {
   grid-column: 3;
@@ -796,21 +808,24 @@ body:has(.recorder) #toast {
   }
 }
 @media (max-height: 680px) {
-  #app:has(> .round-content) {
+  #app:has(> .round-content, > .local-result) {
     padding-top: max(8px, env(safe-area-inset-top));
     padding-bottom: max(9px, env(safe-area-inset-bottom));
   }
-  #app:has(> .round-content) header {
+  #app:has(> .round-content, > .local-result) header {
     margin-bottom: 0;
   }
   .round-content,
+  .local-result,
   .round-content #audio {
     gap: 7px;
   }
-  .round-content #puzzle {
+  .round-content #puzzle,
+  .local-result .player {
     padding: 10px 12px;
   }
-  .round-content #puzzle .wave {
+  .round-content #puzzle .wave,
+  .local-result .wave {
     margin: 6px 0;
     height: 20px;
   }

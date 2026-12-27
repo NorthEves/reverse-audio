@@ -4,14 +4,14 @@
 
 Sprich ein Wort oder einen Satz ein. Dein Mitspieler hört die Aufnahme rückwärts, spricht die Laute nach und dreht den eigenen Versuch wieder um.
 
-Halte die **Mikrofontaste unten in der Mitte** gedrückt. Wenn **Jetzt sprechen** erscheint, sprich bei weiter gedrückter Taste und lass am Ende los. Die Taste links spielt rückwärts ab, die Taste rechts vorwärts. Zum Abbrechen wischst du während der Aufnahme nach links.
+Halte die **Mikrofontaste unten in der Mitte** gedrückt. Wenn **Jetzt sprechen** erscheint, sprich bei weiter gedrückter Taste und lass am Ende los. Die lila Taste links spielt rückwärts ab, die graue Taste rechts vorwärts. Zum Abbrechen wischst du während der Aufnahme nach links.
 
 Die App kürzt lange Stille am Anfang neuer Aufnahmen und lässt einen kleinen Puffer vor dem ersten Laut. Bei einer stummen Aufnahme bleibt der vorige Versuch erhalten.
 
 Mit **0,5×** oder **0,75×** hörst du die Aufnahme langsamer, während die Stimme ihre Tonhöhe behält. Das gilt beim Vorwärts- und Rückwärtshören. Auch während der Wiedergabe kannst du das Tempo wechseln. Gespeichert und verschickt wird die Aufnahme im Originaltempo.
 
-- **Lokal spielen** funktioniert auf einem gemeinsamen Handy. Haltet das Mikrofon gedrückt, lasst zum Stoppen los und gebt das Handy weiter. Nach zehn Sekunden endet die Aufnahme automatisch. Ratet mündlich und vergleicht eure Stimmen beim Auflösen.
-- **Online spielen** verbindet zwei Freunde. Pro Richtung dürfen gleichzeitig fünf Rätsel offen sein. Ihr seht die Tipps und Ergebnisse in eurem Verlauf. Nur der letzte Sprechversuch geht beim Lösen oder Aufgeben zurück, sofern es einen gibt.
+- **Lokal spielen** funktioniert auf einem gemeinsamen Handy. Gebt das Handy nach der Aufnahme weiter. Hört das Rätsel rückwärts, sprecht die Laute nach und hört den Versuch rückwärts an. Über **Auflösen** neben der Frage könnt ihr das Original nach Bestätigung auch vorwärts hören. Mit dem Zurückpfeil oder **Noch mal nachsprechen** könnt ihr es weiter versuchen. Beide Aufnahmen bleiben dabei erhalten.
+- **Online spielen** verbindet zwei Freunde. Pro Freund und Richtung dürfen drei Rätsel gleichzeitig offen sein. Bestehende Rätsel bleiben spielbar, auch wenn noch vier oder fünf offen sind. Ein neuer Platz ist frei, sobald weniger als drei eigene Rätsel offen sind. Ihr seht die Tipps und Ergebnisse in eurem Verlauf. Nur der letzte Sprechversuch geht beim Lösen oder Aufgeben zurück, sofern es einen gibt.
 
 Du kannst sofort im Browser spielen. Unter den Spielmodi steht immer **App installieren** mit einer kurzen Anleitung. Antippen öffnet die genauen Schritte für deinen Browser oder den Installationsdialog. Die Anleitung bleibt auch nach dem Lesen oder Abbrechen verfügbar. Startest du Reverse Audio als eigenständige App, entfällt der Hinweis.
 

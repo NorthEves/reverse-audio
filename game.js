@@ -1,6 +1,6 @@
 // The transport bound is per text field. The rules impose no word or guess count.
 export const MAX_TEXT = 500;
-export const MAX_OPEN = 5;
+export const MAX_OPEN = 3;
 
 export const clean = text => text.normalize('NFC').trim().replace(/\s+/gu, ' ');
 export const normalize = text => clean(text.replace(/\p{P}/gu, '')).toLocaleLowerCase('de-DE');
@@ -64,7 +64,7 @@ export function slotField(pair, senderUid) {
 export function slotChange(ids, id, add) {
   if (add === ids.includes(id)) throw Error('Der Spielstand hat sich geändert. Bitte aktualisieren.');
   if (add && ids.length >= MAX_OPEN) {
-    throw Error('Du hast bereits fünf offene Rätsel an diesen Freund geschickt.');
+    throw Error(`Pro Freund kannst du höchstens ${MAX_OPEN} offene Rätsel verschicken.`);
   }
   return add ? [...ids, id] : ids.filter(value => value !== id);
 }

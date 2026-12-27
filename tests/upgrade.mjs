@@ -109,6 +109,10 @@ test('Dieselbe Kachel übernimmt die v2.2-Aufnahme und spielt sie in v3 offline 
   await reopened.click('#puzzle [data-play=back]');
   await reopened.waitForSelector('#puzzle .played');
   await reopened.click('#reveal');
+  await reopened.click('#dialog[open] #confirm');
   await reopened.click('#puzzle [data-play=forward]');
   await reopened.waitForSelector('#puzzle .played');
+  await reopened.click('#back');
+  await reopened.waitForSelector('#take .mic');
+  assert.equal(await reopened.locator('#puzzle [data-play=forward]').count(), 0);
 });

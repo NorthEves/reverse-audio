@@ -127,8 +127,10 @@ export function rounds(account, friend, back) {
         add.disabled = full;
         const items = [];
         function section(title, rows, empty, open = true) {
+          // Older pairs may still have four or five open rounds.
+          const slots = rows.length > MAX_OPEN ? rows.length : `${rows.length} von ${MAX_OPEN}`;
           return `<section class="stack round-section">
-        <div class="row between"><h3>${title}</h3><small>${open ? rows.length + ' von ' + MAX_OPEN + ' offen' : rows.length}</small></div>
+        <div class="row between"><h3>${title}</h3><small>${open ? slots + ' offen' : rows.length}</small></div>
         ${
           rows.length
             ? rows
@@ -152,7 +154,7 @@ export function rounds(account, friend, back) {
         }
         host.innerHTML =
           (full
-            ? '<p>Alle fünf Plätze sind belegt. Sobald eine Runde endet, kannst du wieder senden.</p>'
+            ? `<p>Du kannst wieder senden, sobald weniger als ${MAX_OPEN} deiner Rätsel offen sind.</p>`
             : '') +
           section('Für dich', incoming, 'Gerade wartet kein Rätsel auf dich.') +
           section('Von dir', outgoing, 'Du kannst ein neues Rätsel schicken.') +

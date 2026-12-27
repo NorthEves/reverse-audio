@@ -160,6 +160,15 @@ for (const { engine, name, userAgent, standalone } of profiles) {
     assert.equal(await page.locator('#puzzle [data-play=forward]').count(), 0);
     for (const speed of [0.5, 0.75, 1]) await listen(t, page, '#puzzle', 'back', speed);
     await page.click('#reveal');
+    await page.click('#dialog[open] #dismiss');
+    assert.ok(await page.isVisible('#take .mic'));
+    assert.equal(await page.locator('#puzzle [data-play=forward]').count(), 0);
+    await page.click('#reveal');
+    await page.click('#dialog[open] #confirm');
     for (const speed of [0.5, 0.75, 1]) await listen(t, page, '#puzzle', 'forward', speed);
+    await page.click('#tryAgain');
+    await page.waitForSelector('#take .mic');
+    assert.equal(await page.locator('#puzzle [data-play=forward]').count(), 0);
+    assert.ok(await page.isDisabled('#take [data-play=forward]'));
   });
 }

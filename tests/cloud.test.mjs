@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {account,audioKey,pairKey} from '../cloud.js';
+import {makeProof} from '../proof.js';
 import * as vault from '../vault.js';
 const host=process.env.FIRESTORE_EMULATOR_HOST;
 const skip=!host?'Set FIRESTORE_EMULATOR_HOST to a local Firestore emulator':false;
@@ -93,24 +94,24 @@ test('Spark rules, direction quotas, consent, scoring, recovery and privacy', {s
       },reject);
     });
     assert.equal(friend.name,'Alice');
-    await Promise.all(Array.from({length:4},()=>C.send('bob',sound(),'Wald')));
+    await Promise.all(Array.from({length:2},()=>C.send('bob',sound(),'Wald')));
     const secondDevice=account(f,context('clara'),{uid:'clara'});
     const results=await Promise.allSettled([C.send('bob',sound(),'Wiese'),secondDevice.send('bob',sound(),'Baum')]);
     assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
-    assert.equal((await B.history('bob~clara')).length,5);
-    assert.equal((await A.adminStats()).rounds.length,5);
+    assert.equal((await B.history('bob~clara')).length,3);
+    assert.equal((await A.adminStats()).rounds.length,3);
   });
   const base=(id=rid)=>'pairs/'+pair+'/rounds/'+id;
-  await t.test('Five in each direction and unconstrained other pairs',async()=>{
+  await t.test('Three in each direction and unconstrained other pairs',async()=>{
     const ids=[];
-    for(let i=0;i<5;i++)ids.push(await A.send('bob',sound(),'Fahrrad'));
+    for(let i=0;i<3;i++)ids.push(await A.send('bob',sound(),'Fahrrad'));
     rid=ids[0];
-    await assert.rejects(A.send('bob',sound(),'Fahrrad'),/fünf/);
-    for(let i=0;i<5;i++)await B.send('alice',sound(),'Haus');
-    await assert.rejects(B.send('alice',sound(),'Haus'),/fünf/);
+    await assert.rejects(A.send('bob',sound(),'Fahrrad'),/höchstens 3/);
+    for(let i=0;i<3;i++)await B.send('alice',sound(),'Haus');
+    await assert.rejects(B.send('alice',sound(),'Haus'),/höchstens 3/);
     await A.send('clara',sound(),'Apfel');
-    assert.equal((await A.history(pair)).length,10);
-    assert.equal((await A.adminStats()).bytes,16*64);
+    assert.equal((await A.history(pair)).length,6);
+    assert.equal((await A.adminStats()).bytes,10*64);
     await assertFails(C.history(pair));
     await assertFails(B.answer(pair,rid));
     assert.equal(await A.answer(pair,rid),'Fahrrad');
@@ -148,7 +149,7 @@ test('Spark rules, direction quotas, consent, scoring, recovery and privacy', {s
     await assert.rejects(B.respond(pair,rid,'revealed'));
     await assertFails(f.updateDoc(f.doc(a,base()+'/secret/solution'),{answer:'geändert'}));
     await assertFails(f.updateDoc(f.doc(b,base()+'/guesses/1'),{text:'falsch'}));
-    await assert.rejects(B.send('alice',sound(),'Haus'),/fünf/);
+    await assert.rejects(B.send('alice',sound(),'Haus'),/höchstens 3/);
     await A.send('bob',sound(),'Katze');
   });
   await t.test('A receiver cannot forge a win or directly consume a live slot',async()=>{
@@ -176,7 +177,54 @@ test('Spark rules, direction quotas, consent, scoring, recovery and privacy', {s
     assert.equal((await A.receive(pair,giveUp.id,'attempt')).clip.blob.size,64);
     assert.ok((await B.localStorage()).removable>0);
     const state=await B.localStorage(true);
-    assert.equal(state.bytes,5*64);
+    assert.equal(state.bytes,3*64);
     assert.equal((await A.localStorage()).removable>0,true);
+  });
+  await t.test('Legacy rounds can close from five down to two without reopening a fourth slot',async()=>{
+    const pair='alice~clara', path='pairs/'+pair;
+    const slots=async()=>(await read(a,path)).data();
+    // Send a complete batch without the new client's quota check, as an
+    // older installed copy could. Verify the very same writes at 2 and 3.
+    async function legacySend(db) {
+      const id=crypto.randomUUID(), ref=path+'/rounds/'+id, bytes=sound();
+      const batch=f.writeBatch(db);
+      batch.update(f.doc(db,path),{openA:f.arrayUnion(id),last:id});
+      batch.set(f.doc(db,ref),{from:'alice',to:'clara',created:f.serverTimestamp(),
+        status:'open',count:0,wrong:0,closed:null});
+      batch.set(f.doc(db,ref+'/secret/solution'),{answer:'Apfel',normal:'apfel'});
+      batch.set(f.doc(db,ref+'/verify/matching'),await makeProof(id,'Apfel'));
+      batch.set(f.doc(db,ref+'/audio/original'),{data:f.Bytes.fromUint8Array(bytes)});
+      batch.set(f.doc(db,'usage/'+id+'~original'),{pair,round:id,kind:'original',bytes:bytes.length});
+      batch.set(f.doc(db,'activity/'+id),{pair,created:f.serverTimestamp()});
+      await batch.commit();
+    }
+    await A.send('clara',sound(),'Apfel');
+    await legacySend(a);
+    await assertFails(legacySend(a));
+    // The pair already existed before the limit changed. Seed only the two
+    // additional historic rounds with emulator admin rights.
+    await env.withSecurityRulesDisabled(async ctx=>{
+      const db=ctx.firestore();
+      await legacySend(db);
+      await legacySend(db);
+    });
+    const original=(await slots()).openA;
+    assert.equal(original.length,5);
+    const other=await C.send('alice',sound(),'Wald');
+    for(let n=5;n>=3;n--){
+      await assert.rejects(A.send('clara',sound(),'Apfel'),/höchstens 3/);
+      await assertFails(legacySend(a));
+      const id=original[n-1];
+      assert.equal((await C.receive(pair,id,'original')).clip.blob.size,64);
+      assert.equal((await C.respond(pair,id,'guess','Birne')).status,'open');
+      if(n===4) await C.respond(pair,id,'revealed');
+      else await C.respond(pair,id,'guess','Apfel');
+      const next=await slots();
+      assert.deepEqual(next.openA,original.slice(0,n-1));
+      assert.deepEqual(next.openB,[other]);
+    }
+    const fresh=await A.send('clara',sound(),'Apfel');
+    assert.deepEqual((await slots()).openA,[...original.slice(0,2),fresh]);
+    assert.equal((await A.history(pair)).length,7);
   });
 });

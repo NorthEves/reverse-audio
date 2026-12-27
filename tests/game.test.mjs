@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MAX_TEXT, normalize, verdict, changeRound, shareAttempt, wrongCount,
+  MAX_OPEN, MAX_TEXT, normalize, verdict, changeRound, shareAttempt, wrongCount,
   slotChange, slotField, summary
 } from '../game.js';
 
@@ -100,7 +100,8 @@ test('Optionaler Sprechversuch bleibt bis zum Treffer oder Auflösen privat', ()
   assert.equal(shareAttempt('cancelled', current), null);
 });
 
-test('Fünf offene Rätsel je Richtung und Freund. Einseitiges Schließen gibt nur dort Platz frei', () => {
+test('Drei offene Rätsel je Richtung und Freund. Einseitiges Schließen gibt nur dort Platz frei', () => {
+  assert.equal(MAX_OPEN, 3);
   const ab = {a: 'a', b: 'b', openA: [], openB: []};
   const ac = {...ab, b: 'c'};
   function adjust(pair, sender, id, add = true) {
@@ -108,20 +109,29 @@ test('Fünf offene Rätsel je Richtung und Freund. Einseitiges Schließen gibt n
     pair[field] = slotChange(pair[field], id, add);
   }
   for (const sender of ['a', 'b']) {
-    for (let i = 0; i < 5; i++) adjust(ab, sender, sender + i);
-    assert.throws(() => adjust(ab, sender, sender + 5));
+    for (let i = 0; i < MAX_OPEN; i++) adjust(ab, sender, sender + i);
+    assert.throws(() => adjust(ab, sender, sender + 3), /höchstens 3/);
   }
   adjust(ac, 'a', 'thirdFriend');
-  assert.equal(ab.openA.length + ab.openB.length, 10);
+  assert.equal(ab.openA.length + ab.openB.length, 6);
   adjust(ab, 'a', 'a1', false);
-  assert.equal(ab.openA.length, 4);
+  assert.equal(ab.openA.length, 2);
   assert.throws(() => adjust(ab, 'a', 'a1', false));
   assert.throws(() => adjust(ab, 'a', 'a0'));
-  assert.throws(() => adjust(ab, 'b', 'b5'));
-  adjust(ab, 'a', 'a5');
-  assert.deepEqual(ab.openA, ['a0', 'a2', 'a3', 'a4', 'a5']);
+  assert.throws(() => adjust(ab, 'b', 'b3'));
+  adjust(ab, 'a', 'a3');
+  assert.deepEqual(ab.openA, ['a0', 'a2', 'a3']);
   assert.deepEqual(ac.openA, ['thirdFriend']);
   assert.throws(() => adjust(ab, 'c', 'c0'));
+});
+
+test('Fünf bisher offene Rätsel bleiben spielbar. Erst unter drei ist wieder Platz', () => {
+  let ids = ['a', 'b', 'c', 'd', 'e'];
+  for (const id of ['d', 'b', 'e']) {
+    assert.throws(() => slotChange(ids, 'neu', true), /höchstens 3/);
+    ids = slotChange(ids, id, false);
+  }
+  assert.deepEqual(slotChange(ids, 'neu', true), ['a', 'c', 'neu']);
 });
 
 test('Statistik getrennt je Richtung, offene und abgebrochene Runden bleiben ungewertet', () => {
