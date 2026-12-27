@@ -318,37 +318,28 @@ input::placeholder {
 }
 #installOffer {
   display: flex;
-  align-self: center;
+  flex-direction: column;
   align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  background: var(--surface);
+  text-align: center;
+  gap: 5px;
 }
 #installOffer button {
   min-height: 44px;
+  border: 1px solid var(--line);
+  background: var(--surface);
   border-radius: 22px;
-  padding: 8px 14px;
-  font-size: 0.9rem;
+  padding: 8px 18px;
+  font-size: 0.94rem;
   font-weight: 600;
-}
-#installOffer #installApp {
   color: #dedee9;
 }
-#installOffer #installApp svg {
+#installOffer svg,
+.install-steps a {
   color: var(--purple);
 }
-#installOffer #hideInstall {
-  flex: none;
-  width: 44px;
-  padding: 0;
-  position: relative;
-}
-#hideInstall::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  height: 20px;
-  border-left: 1px solid #494950;
+#installHint {
+  font-size: 0.82rem;
+  text-wrap: balance;
 }
 #installSettings button {
   width: 100%;
@@ -370,7 +361,7 @@ input::placeholder {
 }
 @media (max-width: 849px) {
   .welcome:has(#installOffer:not([hidden])) .tape {
-    --home-ui: 464px;
+    --home-ui: 486px;
     max-height: clamp(72px, 100svh - var(--home-ui) - max(17px, env(safe-area-inset-top)) - max(28px, env(safe-area-inset-bottom)), 31svh);
   }
 }
@@ -745,7 +736,7 @@ body:has(.recorder) #toast {
 }
 @media (max-width: 365px), (max-height: 710px) {
   .welcome:has(#installOffer:not([hidden])) .tape {
-    --home-ui: 414px;
+    --home-ui: 436px;
   }
   #app {
     padding-left: 13px;

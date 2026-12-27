@@ -13,7 +13,7 @@ Mit **0,5×** oder **0,75×** hörst du die Aufnahme langsamer, während die Sti
 - **Lokal spielen** funktioniert auf einem gemeinsamen Handy. Haltet das Mikrofon gedrückt, lasst zum Stoppen los und gebt das Handy weiter. Nach zehn Sekunden endet die Aufnahme automatisch. Ratet mündlich und vergleicht eure Stimmen beim Auflösen.
 - **Online spielen** verbindet zwei Freunde. Pro Richtung dürfen gleichzeitig fünf Rätsel offen sein. Ihr seht die Tipps und Ergebnisse in eurem Verlauf. Nur der letzte Sprechversuch geht beim Lösen oder Aufgeben zurück, sofern es einen gibt.
 
-Du kannst sofort im Browser spielen. Unter den Spielmodi findest du in unterstützten Browsern **App installieren**. Auf dem iPhone öffnet sich eine kurze Anleitung für Chrome oder Safari. Über **×** blendest du den Hinweis für diesen Browser aus. Die Option bleibt in den Einstellungen erreichbar. In der installierten App entfällt sie.
+Du kannst sofort im Browser spielen. Unter den Spielmodi steht immer **App installieren** mit einer kurzen Anleitung. Antippen öffnet die genauen Schritte für deinen Browser oder den Installationsdialog. Die Anleitung bleibt auch nach dem Lesen oder Abbrechen verfügbar. Startest du Reverse Audio als eigenständige App, entfällt der Hinweis.
 
 Über **Freund einladen** bekommst du einen persönlichen Link, sobald der Server ihn bestätigt hat. Wenn du die Ansicht währenddessen schließt und gleich wieder öffnest, läuft dieselbe Anfrage weiter. Jeder Link ist einmal einlösbar. Mit **Link für eine weitere Person** erhältst du einen neuen Link.
 
@@ -49,7 +49,7 @@ Der [lokale Tontest](tests/local-play.mjs) nimmt zwei Prüftöne auf. Er misst T
 
 Der [mobile Aufnahmetest](tests/mobile-record.mjs) simuliert einen langsamen Mikrofonstart, zu frühes Loslassen, leeren Vorlauf, echte Stille und eine trotz Signal stumme Recorder-Datei. Er prüft die gespeicherten Töne in Chromium und WebKit. Der lokale Audiopuffer in [capture.js](capture.js) steht nur während des Aufnahmevorgangs zur Verfügung. Er wird weder als zweite Datei gespeichert noch separat verschickt.
 
-Der [Installationstest](tests/install.mjs) prüft in separaten Browserprofilen die Anleitung, den Aufruf des Systemdialogs, das Ausblenden und den Start über die Kachel. Er simuliert die Rückmeldung des Betriebssystems. Zum erneuten Erzeugen der App-Symbole aus [tape.svg](tape.svg) nach einer Änderung der Grafik genügt `node tools/build-icons.mjs` mit Playwright und Chromium. Die fertigen PNGs liegen im Repository.
+Der [Installationstest](tests/install.mjs) prüft die Anleitung nach früherem Ausblenden, den Aufruf des Systemdialogs, Abbrechen, erneutes Öffnen und den Wechsel zwischen Browser und App. Er simuliert die Rückmeldung des Betriebssystems. Zum erneuten Erzeugen der App-Symbole aus [tape.svg](tape.svg) nach einer Änderung der Grafik genügt `node tools/build-icons.mjs` mit Playwright und Chromium. Die fertigen PNGs liegen im Repository.
 
 ## Adresse und Hosting
 

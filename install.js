@@ -1,26 +1,44 @@
-import { $, bind, button, icon, mem, modal, notify } from './ui.js';
+import { $, bind, button, icon, modal, notify } from './ui.js';
 import { hasLocal } from './local.js';
 
 const installLabel = 'App installieren';
 const standalone = matchMedia(
   '(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)',
 );
-let hidden = mem.get('hideInstall') === '1';
 let pending;
-let installed = false;
 
-// Only choose a manual guide by browser. A real install button always
-// requires an invitation from the browser, even on a known platform.
+// The launch mode determines visibility. The browser only determines the steps.
 function instructions() {
+  if (location.search || location.hash) {
+    // Only the clean homepage belongs on a device's home screen.
+    return {
+      hint: 'Über die Startseite installieren',
+      steps: [
+        'Öffne die <a href="./" target="_blank" rel="noopener noreferrer">Startseite ohne persönliche Links</a> in einem neuen Tab.',
+        'Tippe dort auf <b>App installieren</b>.',
+      ],
+    };
+  }
   const ua = navigator.userAgent;
-  if (/; wv\)|FBAN|FBAV|Instagram|GSA\/|Line\//i.test(ua)) return;
   const appleMobile = /iPhone|iPad|iPod/.test(ua) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const embedded = window.top !== window || /; wv\)|FBAN|FBAV|Instagram|GSA\/|Line\//i.test(ua);
+  const external = appleMobile ? 'Safari' : 'Chrome';
+  const openInBrowser = {
+    hint: `Öffne das Spiel in ${external}`,
+    steps: [
+      `Öffne diese Seite in <b>${external}</b>. Du kannst die Adresse dazu kopieren und dort einfügen.`,
+      'Wähle auf der Startseite <b>App installieren</b>.',
+    ],
+  };
+  if (embedded) return openInBrowser;
+  if (pending) return { hint: 'Antippen und im Browser bestätigen', invitation: pending };
   const safari = /Version\/\d+.*Safari\//.test(ua) && !/Chrome\/|CriOS\/|FxiOS\/|EdgiOS\//.test(ua);
   if (appleMobile) {
     const chrome = /CriOS\//.test(ua);
-    if (!chrome && !safari) return;
+    if (!chrome && !safari) return openInBrowser;
     return {
+      hint: chrome ? 'Teilen → Zum Startbildschirm hinzufügen' : 'Teilen → Zu Home-Bildschirm hinzufügen',
       steps: [
         chrome
           ? `Tippe in Chrome rechts in der Adressleiste auf ${icon('share', 18)} <b>Teilen</b>.`
@@ -38,8 +56,9 @@ function instructions() {
   const chrome = /Chrome\//.test(ua) && !/Edg|OPR\/|SamsungBrowser|Vivaldi|DuckDuckGo/.test(ua);
   if (/Android/.test(ua)) {
     const firefox = /Firefox\//.test(ua);
-    if (!chrome && !firefox) return;
+    if (!chrome && !firefox) return openInBrowser;
     return {
+      hint: firefox ? 'Menü ⋮ → Installieren' : 'Menü ⋮ → Zum Startbildschirm hinzufügen',
       steps: [
         `Öffne in ${firefox ? 'Firefox' : 'Chrome'} das <b>Dreipunkt-Menü ⋮</b>.`,
         firefox
@@ -53,6 +72,7 @@ function instructions() {
   }
   if (safari && /Macintosh/.test(ua) && Number(ua.match(/Version\/(\d+)/)?.[1]) >= 17)
     return {
+      hint: 'Ablage → Zum Dock hinzufügen',
       steps: [
         'Öffne in Safari das Menü <b>Ablage</b>.',
         'Wähle <b>Zum Dock hinzufügen</b> und bestätige mit <b>Hinzufügen</b>.',
@@ -61,40 +81,32 @@ function instructions() {
     };
   if (chrome)
     return {
-      settingsOnly: true,
+      hint: 'Menü ⋮ → Streamen, speichern und teilen',
       steps: [
         'Öffne in Chrome das <b>Dreipunkt-Menü ⋮</b>.',
         'Wähle <b>Streamen, speichern und teilen</b> und dann <b>Seite als App installieren</b>.',
       ],
     };
-}
-
-function hideOffer() {
-  hidden = true;
-  mem.set('hideInstall', '1');
-  showInstall();
+  return openInBrowser;
 }
 
 async function install() {
-  if (!pending) {
-    const guide = instructions();
-    if (!guide) return;
+  const guide = instructions();
+  if (!guide.invitation) {
     const steps = guide.steps.map((step) => `<li>${step}</li>`).join('');
     const note = guide.note ? `<small>${guide.note}</small>` : '';
-    modal(installLabel, `<ol class="install-steps">${steps}</ol>${note}`, 'Verstanden', hideOffer, null);
+    modal(installLabel, `<ol class="install-steps">${steps}</ol>${note}`, 'Verstanden', null, null);
     return;
   }
   // prompt() must run in the click handler and can only be used once.
-  const invitation = pending;
   pending = null;
   try {
-    const result = await invitation.prompt();
-    const choice = (await invitation.userChoice) || result;
-    if (choice?.outcome === 'accepted') installed = true;
-    hideOffer();
+    await guide.invitation.prompt();
+    await guide.invitation.userChoice;
   } catch {
-    showInstall();
     if ($('#installOffer, #installSettings')) notify('Die Installation ist gerade nicht verfügbar.');
+  } finally {
+    showInstall();
   }
 }
 
@@ -102,43 +114,37 @@ export function showInstall() {
   const offer = $('#installOffer');
   const slot = offer || $('#installSettings');
   if (!slot) return;
-  const guide = instructions();
-  const unavailable = !window.isSecureContext || window.top !== window || location.search || location.hash ||
-    installed || navigator.standalone || standalone.matches || (offer && hidden) ||
-    (!pending && (!guide || (offer && guide.settingsOnly)));
-  slot.hidden = Boolean(unavailable);
+  slot.hidden = Boolean(navigator.standalone || standalone.matches);
   if (slot.hidden) {
+    if ($('#dialog[open] .install-steps')) $('#dialog').close();
     slot.replaceChildren();
     return;
   }
   // Keep the same button under the finger when a native offer arrives late.
   if (!slot.firstElementChild) {
     slot.innerHTML =
-      button('installApp', installLabel, offer ? 'link' : 'soft', 'install') +
-      (offer ? button('hideInstall', '', 'link', 'close', 'aria-label="Installationshinweis ausblenden"') : '');
+      button('installApp', installLabel, offer ? 'link' : 'soft', 'install',
+        offer ? 'aria-describedby="installHint"' : '') +
+      (offer ? '<small id="installHint"></small>' : '');
     bind('installApp', install, slot);
-    bind('hideInstall', hideOffer, slot);
   }
+  const guide = instructions();
+  if (offer) $('#installHint', offer).textContent = guide.hint;
   const action = $('#installApp', slot);
-  if (pending) action.removeAttribute('aria-haspopup');
+  if (guide.invitation) action.removeAttribute('aria-haspopup');
   else action.setAttribute('aria-haspopup', 'dialog');
 }
 
 window.addEventListener('beforeinstallprompt', event => {
   event.preventDefault();
   pending = event;
-  installed = false;
   showInstall();
 });
 window.addEventListener('appinstalled', () => {
-  installed = true;
   pending = null;
-  hideOffer();
+  showInstall();
 });
 standalone.addEventListener?.('change', showInstall);
-window.addEventListener('storage', event => {
-  if (event.key === 'ra3:hideInstall' && event.newValue === '1') {
-    hidden = true;
-    showInstall();
-  }
-});
+window.addEventListener('pageshow', showInstall);
+window.addEventListener('hashchange', showInstall);
+window.addEventListener('popstate', showInstall);

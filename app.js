@@ -292,7 +292,7 @@ async function settings(back) {
         <small id="localSize"></small>
       </section>
       <div id="installSettings" hidden></div>
-      <small class="center">Reverse Audio · Version 3.0.8</small>
+      <small class="center">Reverse Audio · Version 3.0.9</small>
     </div>`,
   );
   showInstall();
