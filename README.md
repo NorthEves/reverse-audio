@@ -9,7 +9,7 @@ Sprich ein Wort oder einen Satz ein. Dein Mitspieler hört die Aufnahme rückwä
 
 ## Stand von v3
 
-Der [Entwicklungszweig](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) ist mit Firebase Spark verbunden. Die [bisherige App](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. [WEITER.md](WEITER.md) trennt die Ergebnisse im echten Projekt von den automatisierten Tests und nennt die offenen Schritte. Die [Spielregeln und Abnahmekriterien](Reverse-Audio-v3-Interview.md) stehen in den Kapiteln 1–8 und 10.
+[Reverse Audio öffnen](https://reverse.peacefulsooth.com/). Der [Entwicklungszweig](https://github.com/NorthEves/reverse-audio/tree/reverse-audio-v3) ist mit Firebase Spark verbunden. Die [bisherige App](https://northeves.github.io/reverse-audio/) bleibt bis zur mobilen Abnahme auf v2.2. [WEITER.md](WEITER.md) trennt die Ergebnisse im echten Projekt von den automatisierten Tests und nennt die offenen Schritte. Die [Spielregeln und Abnahmekriterien](Reverse-Audio-v3-Interview.md) stehen in den Kapiteln 1–8 und 10.
 
 ### Auf diesem Rechner ausprobieren
 
@@ -23,18 +23,23 @@ Im Projektordner mit Node.js `node tools/preview.mjs` starten und [Reverse Audio
 
 ```sh
 npm install --no-save --package-lock=false firebase@13.5.1 @firebase/rules-unit-testing@6.0.0 fake-indexeddb@6.2.9 playwright@1.62.1
-npx playwright install chromium
+npx playwright install chromium webkit
 npx --yes firebase-tools@16.0.1 emulators:exec --only auth,firestore --project demo-reverse-audio 'node --test tests/*.test.mjs && node --test tests/play.mjs'
 node --test tests/upgrade.mjs
+node --test tests/local-play.mjs
 ```
 
 Der [Zwei-Spieler-Test](tests/play.mjs) läuft lokal unter `/` wie auf Firebase Hosting und unter `/reverse-audio/` wie auf GitHub Pages. Zwei getrennte Chromium-Profile prüfen die Anmeldung über Testlinks, das Einlösen einer Einladung nach einem Neustart, eine Runde mit simuliertem Mikrofon, die gesperrte Wiedergaberichtung, einen Fehlversuch, einen Fast-Treffer, die Lösung und das Rückaudio.
 
 Der [Kacheltest](tests/upgrade.mjs) braucht einen Git-Klon mit dem Commit `726aeed`. Er speichert eine Aufnahme in v2.2, unterbricht das Update, startet den Download erneut und prüft nach dem Wechsel die Offline-Wiedergabe in v3.
 
+Der [lokale Tontest](tests/local-play.mjs) nimmt zwei Prüftöne auf. Er misst, in welcher Reihenfolge sie vor und nach „Handy weitergeben“ an der Audioausgabe ankommen. Er läuft mit reduzierter Bewegung in Chromium und in WebKit mit den Browserkennungen von Chrome auf dem iPhone und einer installierten Kachel. Das Mikrofon und der Lautsprecher eines echten iPhones müssen separat geprüft werden.
+
 ## Adresse und Hosting
 
-Für v3 ist `https://reverse.peacefulsooth.com/` als Hauptadresse vorgesehen. Die App liegt direkt am Stamm der Domain. [Firebase Hosting](FIREBASE.md#hosting) liefert ausschließlich die statischen App-Dateien aus. Die bisherige GitHub-Pages-Adresse bleibt vorerst separat erreichbar. Auf der neuen Domain ist eine eigene Kachel erforderlich.
+Die Hauptadresse von v3 ist [reverse.peacefulsooth.com](https://reverse.peacefulsooth.com/). Die App liegt direkt am Stamm der Domain. [Firebase Hosting](FIREBASE.md#hosting) liefert ausschließlich die statischen App-Dateien aus. Die bisherige GitHub-Pages-Adresse bleibt vorerst separat erreichbar. Auf der neuen Domain ist eine eigene Kachel erforderlich.
+
+Für ein Update die Kachel mit Internetverbindung öffnen. Dann alle offenen Fenster der App schließen und die Kachel erneut öffnen. Die Version steht unten in den Einstellungen. Beim Aktualisieren die Kachel und die lokalen Browserdaten behalten, damit vorhandene Aufnahmen erhalten bleiben.
 
 ## Mobile Abnahme
 

@@ -11,17 +11,25 @@ export async function connect(config) {
   if (emulator && (!['127.0.0.1','localhost'].includes(location.hostname)
     || !options.projectId.startsWith('demo-'))) throw Error('Lokaler Testmodus gesperrt.');
   const base='https://www.gstatic.com/firebasejs/13.5.1/firebase-';
-  const [{initializeApp},a,f] = await Promise.all(['app','auth','firestore'].map(name=>import(base+name+'.js')));
-  const app=initializeApp(options);
-  const auth=a.getAuth(app);
+  const load=name=>import(base+name+'.js');
+  // Let Firebase prepare its mobile popup and restore any persisted login
+  // while the larger Firestore module is still downloading.
+  const authReady=Promise.all([load('app'),load('auth')]).then(([{initializeApp},a])=>{
+    const app=initializeApp(options);
+    const auth=a.getAuth(app);
+    if(emulator)a.connectAuthEmulator(auth,'http://127.0.0.1:9099');
+    auth.languageCode='de';
+    return {app,auth,a};
+  });
+  const [{app,auth,a},f]=await Promise.all([authReady,load('firestore')]);
   const db=f.getFirestore(app);
-  if(emulator){
-    a.connectAuthEmulator(auth,'http://127.0.0.1:9099');
-    f.connectFirestoreEmulator(db,'127.0.0.1',8080);
-  }
-  auth.languageCode='de';
+  if(emulator)f.connectFirestoreEmulator(db,'127.0.0.1',8080);
   return {
-    listen:handler=>a.onAuthStateChanged(auth, user=>handler(user ? account(f,db,user,a) : null)),
+    listen:handler=>a.onAuthStateChanged(auth,user=>{
+      // Ignore queued notifications superseded by a sign-out or account switch.
+      const current=()=>auth.currentUser?.uid===user?.uid;
+      if(current())handler(user ? account(f,db,user,a,current) : null);
+    }),
     async signIn(){
       try { return await a.signInWithPopup(auth,new a.GoogleAuthProvider()); }
       catch(e){
@@ -66,7 +74,7 @@ const checkedCode=code=>{
   return code;
 };
 
-export function account(f,db,user,authSDK) {
+export function account(f,db,user,authSDK,isCurrent=()=>true) {
   const uid=user.uid;
   const stamp=()=>f.serverTimestamp();
   const doc=(...parts)=>f.doc(db,...parts), collection=(...parts)=>f.collection(db,...parts);
@@ -84,6 +92,30 @@ export function account(f,db,user,authSDK) {
   const usage=(id,kind)=>doc('usage',id+'~'+kind);
   const sound=(pair,id,kind)=>doc('pairs',pair,'rounds',id,'audio',kind);
   const paused=async()=>!!(await read(settings))?.paused;
+  async function identity(){
+    // On return from Google, Safari can resume before the Firestore connection.
+    // Only retry a transient read, never a permission error or a previous UID.
+    let timer,done=false;
+    async function load(ref){
+      try{return await read(ref);}
+      catch(err){
+        if(done || !isCurrent() || !['unavailable','deadline-exceeded'].includes(err.code))throw err;
+        await new Promise(resolve=>setTimeout(resolve,1000));
+        if(done || !isCurrent())throw err;
+        return read(ref);
+      }
+    }
+    try{
+      const [admin,player,registration]=await Promise.race([
+        Promise.all([load(doc('admins',uid)),load(self),load(settings)]),
+        new Promise((_,reject)=>{
+          timer=setTimeout(()=>reject(Error('Das Spielerkonto konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.')),25000);
+        })
+      ]);
+      if(!isCurrent())throw Error('Das angemeldete Konto hat sich geändert. Öffne den Online-Modus erneut.');
+      return {admin:!!admin,player,paused:!!registration?.paused};
+    } finally {done=true;clearTimeout(timer);}
+  }
   const byName=async name=>{
     const ref=doc('handles',checkedName(name).toLowerCase());
     const match=await f.getDocFromServer(ref);
@@ -359,7 +391,7 @@ export function account(f,db,user,authSDK) {
       }
     },
     uid,email:user.email,suggestedName:user.displayName?.split(' ')[0]?.replace(/[^A-Za-z0-9_.-]/g,'').slice(0,24)||'',
-    identity:async()=>({admin:!!(await read(doc('admins',uid))),player:await read(self),paused:await paused()}),
+    identity,
     async invite(){
       const code=crypto.randomUUID(),me=await read(self);
       await f.setDoc(doc('invites',code),{by:uid,name:me.name,usedBy:'',created:stamp()});

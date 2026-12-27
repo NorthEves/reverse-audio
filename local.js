@@ -110,10 +110,13 @@ export function local(home) {
       return save({ a: clip });
     });
     if (b) player($('#prior'), b, 'Gespeicherter Versuch');
-    bind('pass', async () => {
+    bind('pass', () => {
       if (!state.a) return;
-      await save({ phase: 'solve' });
+      // Immediately stop the preview and hide forward playback, even while
+      // IndexedDB is still persisting the handoff.
+      const saving = save({ phase: 'solve' });
       if (current()) local(home);
+      return saving;
     });
   } else {
     player($('#puzzle'), a, solved ? 'Original' : 'Rätsel', { locked: !solved });

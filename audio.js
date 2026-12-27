@@ -11,16 +11,19 @@ function assertSpeed(speed) {
 
 function route(type) {
   try {
-    if (navigator.audioSession) navigator.audioSession.type = type;
+    const session = navigator.audioSession;
+    if (session && session.type !== type) session.type = type;
   } catch {
     // Optional on Safari. Other browsers select the route automatically.
   }
 }
 
-function restorePlayback() {
-  // Reset the recording route before playing through the phone speaker.
-  route('auto');
-  route('playback');
+// This also covers Chrome on iPhone, installed web apps without a Safari
+// token and iPads requesting the desktop site.
+function useMediaPlayer() {
+  return typeof window.Audio === 'function' &&
+    (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 }
 
 async function decode(blob, rate, context) {
@@ -28,16 +31,33 @@ async function decode(blob, rate, context) {
   const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const decoder = context || new Offline(1, 1, rate);
   const bytes = await blob.arrayBuffer();
-  const audio = await new Promise((ok, fail) => decoder.decodeAudioData(bytes, ok, fail));
+  // WebKit can reject the returned promise in addition to invoking the
+  // callback. Handle both forms, including older callback-only decoders.
+  const audio = await new Promise((ok, fail) => decoder.decodeAudioData(bytes, ok, fail)?.catch(fail));
   if (!audio.length) throw new Error('Die Aufnahme ist leer.');
   return audio;
+}
+
+function recorderFor(stream) {
+  // Some WebKit releases record fragmented AAC that decodeAudioData cannot
+  // read back. Prefer a round-trippable codec where recording supports it.
+  const mimeType = 'audio/webm;codecs=opus';
+  if (MediaRecorder.isTypeSupported?.(mimeType)) {
+    try { return new MediaRecorder(stream, {mimeType}); } catch {}
+  }
+  return new MediaRecorder(stream);
 }
 
 function read(clip, context) {
   const blob = clip?.blob;
   if (!blob?.size) return Promise.reject(new Error('Keine Aufnahme vorhanden.'));
   if (!decoded.has(blob)) {
-    const pending = decode(blob, 48000, context).catch(error => {
+    const pending = decode(blob, 48000, context).then(buffer => {
+      // Recording and drawing the waveform both prepare this buffer. Keep
+      // it available synchronously so play() can run inside the tap.
+      decoded.set(blob, buffer);
+      return buffer;
+    }).catch(error => {
       decoded.delete(blob);
       throw error;
     });
@@ -72,7 +92,7 @@ export async function peaks(clip, n = peaksCount) {
   return values.map(v => Math.sqrt(v / peak));
 }
 
-function monoWav(buffer, frames = buffer.length, reverse = false) {
+function monoWav(buffer, frames = buffer.length, reverse = false, gain = 1) {
   const data = channels(buffer);
   const rate = buffer.sampleRate;
   const bytes = new Uint8Array(44 + 2 * frames);
@@ -96,10 +116,33 @@ function monoWav(buffer, frames = buffer.length, reverse = false) {
     let mix = 0;
     const position = reverse ? frames - 1 - i : i;
     for (const samples of data) mix += samples[position];
-    const sample = Math.max(-1, Math.min(1, mix / data.length));
+    const sample = Math.max(-1, Math.min(1, gain * mix / data.length));
     view.setInt16(44 + i * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
   }
   return bytes;
+}
+
+function signalPeak(buffer) {
+  const peak = Math.max(...envelope(buffer, peaksCount));
+  if (!(peak >= 1 / 32768)) {
+    throw new Error('Die Aufnahme enthält keinen Ton. Prüfe dein Mikrofon und nimm noch einmal auf.');
+  }
+  return peak;
+}
+
+// Use the phone's media playback path after capture. The WAV and its URL
+// live only for this play, without an upload or a second saved recording.
+function startMedia(job, buffer, reverse, ended, failed) {
+  const gain = Math.min(5, 0.94 / signalPeak(buffer));
+  const pcm = monoWav(buffer, buffer.length, reverse, gain);
+  const media = job.media = new window.Audio();
+  job.url = URL.createObjectURL(new Blob([pcm], {type: 'audio/wav'}));
+  media.onended = ended;
+  media.onerror = failed;
+  media.src = job.url;
+  media.defaultPlaybackRate = media.playbackRate = job.speed;
+  media.preservesPitch = false;
+  return media.play();
 }
 
 // Reverse only the PCM frames of a puzzle, leaving its header intact. The
@@ -149,6 +192,14 @@ function release(job) {
   clearInterval(job.timer);
   clearTimeout(job.deadline);
   clearTimeout(job.watchdog);
+  if (job.media) {
+    job.media.onended = job.media.onerror = null;
+    job.media.pause();
+    job.media.removeAttribute('src');
+    job.media.load();
+    if (job.url) URL.revokeObjectURL(job.url);
+    job.media = null;
+  }
   if (job.recorder) {
     // Cancel can race the final chunk and onstop, including during decoding.
     job.recorder.ondataavailable = job.recorder.onerror = job.recorder.onstop = null;
@@ -195,11 +246,23 @@ export class AudioEngine {
     return this.context;
   }
 
+  releaseCapture(job) {
+    if (job.playback || job.released) return;
+    job.released = true;
+    // The meter's input context can retain the microphone route after the
+    // last track stops. Do not reuse it for playback or the next capture.
+    if (useMediaPlayer() && this.context) {
+      this.context.close().catch(() => {});
+      this.context = null;
+    }
+    route('playback');
+  }
+
   end(job) {
     if (this.job !== job) return;
     this.job = null;
     release(job);
-    restorePlayback();
+    this.releaseCapture(job);
     this.update('idle');
   }
 
@@ -236,6 +299,7 @@ export class AudioEngine {
 
   // The UI's time and waveform follow the source, also across tempo changes.
   position(job) {
+    if (job.media) return job.media.currentTime;
     const progress = job.offset + (this.context.currentTime - job.at) * job.speed;
     return Math.min(job.source.buffer.duration, Math.max(0, progress));
   }
@@ -244,6 +308,7 @@ export class AudioEngine {
     assertSpeed(speed);
     const job = this.job;
     if (!job?.playback) return;
+    if (job.media) job.media.playbackRate = speed;
     if (job.source) {
       job.offset = this.position(job);
       job.at = this.context.currentTime;
@@ -259,24 +324,42 @@ export class AudioEngine {
     const job = this.job = {playback: true, speed, offset: 0};
     this.update('starting');
     try {
-      restorePlayback();
-      const context = this.getContext();
-      if (context.state !== 'running') await context.resume();
-      if (this.job !== job) return;
-      const buffer = await read(clip, context);
-      if (this.job !== job) return;
-      Object.assign(job, playbackChain(context, buffer, reverse));
-      job.source.onended = () => this.end(job);
-      job.source.playbackRate.value = job.speed;
-      job.at = context.currentTime;
-      job.source.start();
+      route('playback');
+      const failed = () => this.fail(job, new Error('Wiedergabe unterbrochen. Tippe noch einmal zum Abspielen.'));
+      job.watchdog = setTimeout(failed, 5000);
+      if (useMediaPlayer()) {
+        const prepared = read(clip);
+        const buffer = prepared instanceof Promise ? await prepared : prepared;
+        if (this.job !== job) return;
+        await startMedia(job, buffer, reverse, () => this.end(job), failed);
+        if (this.job !== job) return;
+      } else {
+        const context = this.getContext();
+        if (context.state !== 'running') await context.resume();
+        if (this.job !== job) return;
+        const buffer = await read(clip, context);
+        if (this.job !== job) return;
+        Object.assign(job, playbackChain(context, buffer, reverse));
+        job.source.onended = () => this.end(job);
+        job.source.playbackRate.value = job.speed;
+        job.at = context.currentTime;
+        job.source.start();
+      }
+      clearTimeout(job.watchdog);
+      let last = 0, advanced = performance.now();
       job.timer = setInterval(() => {
-        if (this.job === job) this.update('playing', this.position(job), job.levels);
+        if (this.job !== job) return;
+        const position = this.position(job);
+        if (position > last) advanced = performance.now();
+        if (performance.now() - advanced > 3000) return failed();
+        last = position;
+        this.update('playing', position, job.levels);
       }, 80);
       this.update('playing', 0, job.levels);
     } catch (error) {
       if (this.job !== job) return;
       this.end(job);
+      if (error?.name === 'NotAllowedError') throw new Error('Tippe noch einmal direkt auf die Wiedergabetaste.');
       throw error;
     }
   }
@@ -302,7 +385,7 @@ export class AudioEngine {
         return;
       }
       job.stream = stream;
-      const recorder = job.recorder = new MediaRecorder(stream);
+      const recorder = job.recorder = recorderFor(stream);
       const chunks = [];
       recorder.ondataavailable = event => {
         if (event.data.size) chunks.push(event.data);
@@ -351,19 +434,21 @@ export class AudioEngine {
   async save(job, chunks) {
     if (this.job !== job) return;
     release(job);
-    restorePlayback();
+    this.releaseCapture(job);
     if (this.state !== 'saving') this.update('saving', Math.min(job.maxSeconds, (performance.now() - job.start) / 1000));
     let clip;
     try {
       const type = job.recorder.mimeType || chunks[0]?.type;
       clip = {blob: new Blob(chunks, {type}), created: Date.now()};
       const buffer = await read(clip, this.context);
+      signalPeak(buffer);
       clip.duration = buffer.duration;
       // Timer delays and codec padding must not extend a time-limited take.
       if (clip.duration > job.maxSeconds) {
         const frames = Math.floor(job.maxSeconds * buffer.sampleRate);
         clip.blob = new Blob([monoWav(buffer, frames)], {type: 'audio/wav'});
         clip.duration = frames / buffer.sampleRate;
+        if (useMediaPlayer()) signalPeak(await read(clip));
       }
     } catch (error) {
       this.fail(job, error);

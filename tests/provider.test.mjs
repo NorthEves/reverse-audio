@@ -7,6 +7,58 @@ const projectId = 'demo-reverse-audio';
 const email = 'player@example.test';
 const firestore = { doc: (_, ...parts) => parts.join('/') };
 
+test('Nach der Anmeldung starten alle Profilabfragen parallel. Nur ein Verbindungsfehler wird wiederholt.', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const paths = [];
+  const player = account({
+    ...firestore,
+    async getDocFromServer(path) {
+      paths.push(path);
+      if (paths.length === 1) throw { code: 'unavailable' };
+      return { exists: () => path !== 'admins/demo', data: () => ({ paused: true, name: 'Beispiel' }) };
+    },
+  }, {}, { uid: 'demo' });
+  const result = player.identity();
+  assert.deepEqual(paths, ['admins/demo', 'players/demo', 'settings/registration']);
+  await new Promise(setImmediate);
+  t.mock.timers.tick(1000);
+  const info = await result;
+  assert.equal(info.player.name, 'Beispiel');
+  assert.equal(info.admin, false);
+  assert.equal(info.paused, true);
+  assert.deepEqual(paths.slice(3), ['admins/demo']);
+});
+
+test('Ein gesperrtes oder inzwischen gewechseltes Konto wird nicht erneut abgefragt', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const code of ['permission-denied', 'unavailable']) {
+    let active = true;
+    const paths = [];
+    const player = account({
+      ...firestore,
+      async getDocFromServer(path) {
+        paths.push(path);
+        if (path === 'players/demo') throw { code };
+        return { exists: () => false };
+      },
+    }, {}, { uid: 'demo' }, null, () => active);
+    const rejected = assert.rejects(player.identity(), (err) => err.code === code);
+    await new Promise(setImmediate);
+    if (code === 'unavailable') active = false;
+    t.mock.timers.tick(1000);
+    await rejected;
+    assert.equal(paths.length, 3);
+  }
+});
+
+test('Ein dauerhaft ausstehender Profilabruf endet mit einer verständlichen Fehlermeldung', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const player = account({ ...firestore, getDocFromServer: () => new Promise(() => {}) }, {}, { uid: 'demo' });
+  const rejected = assert.rejects(player.identity(), /Prüfe deine Verbindung/);
+  t.mock.timers.tick(25000);
+  await rejected;
+});
+
 test('Google nach E-Mail-Link erhält die UID und lehnt ein anderes Konto ab', {
   skip: !host && 'Requires the local Auth emulator',
 }, async (t) => {

@@ -1,7 +1,7 @@
 import { connect } from './cloud.js';
 import { $, bind, button, esc, explain, mem, screen } from './ui.js';
 
-let config, client, startup, failure, pending, stop;
+let config, client, startup, failure, pending, stop, google;
 let onAuth, onLink, onError;
 let finishing = false;
 const emailKey = 'sign-in-email';
@@ -75,9 +75,103 @@ function listen() {
   // Firebase may notify the listener before finishLink resolves. Restore the
   // invitation first so the app always sees it when checking the profile.
   stop = client.listen((account) => {
-    if (!finishing) onAuth(account, client);
+    if (finishing) return;
+    if (google) {
+      // Only a Firebase session can open a profile. A popup response, or
+      // focus returning to this window, is not evidence of an identity.
+      // Re-read on foregrounding instead of timing out profile requests
+      // while iOS has suspended the page behind the account picker.
+      if (!account || document.hidden) return;
+      clearGoogle();
+      mem.set(emailKey, null);
+    }
+    onAuth(account, client);
   });
 }
+
+function clearGoogle() {
+  clearTimeout(google.timer);
+  document.removeEventListener('visibilitychange', google.visibility);
+  google = null;
+}
+
+function waitingForGoogle(back) {
+  const attempt = google;
+  const status = attempt.slow
+    ? 'Google hat die Anmeldung noch nicht bestätigt. Wenn das Anmeldefenster geschlossen ist, lade die App erneut.'
+    : attempt.checking
+      ? 'Anmeldung wird geprüft … Du musst nicht noch einmal auf Google tippen.'
+      : 'Wähle dein Konto bei Google aus. Danach öffnet sich dein Spielerkonto automatisch.';
+  const current = screen(
+    'Online spielen',
+    back,
+    `<section class="panel stack">
+      <h2>Mit Google anmelden</h2>
+      <p role="status">${status}</p>
+      ${attempt.slow ? button('reloadLogin', 'App neu laden', 'soft', 'repeat') : ''}
+    </section>`,
+  );
+  // An iOS home screen app can lose the popup window handle completely.
+  // Reloading ends that JS context before another provider can be started.
+  bind('reloadLogin', () => location.reload());
+  attempt.render = (message) => {
+    if (current()) login(back, message);
+  };
+}
+
+async function signInGoogle(back) {
+  if (google) return;
+  if (finishing) throw Error('Deine E-Mail-Anmeldung wird noch geprüft.');
+  const attempt = (google = {});
+  function fail(message) {
+    if (google !== attempt) return;
+    clearGoogle();
+    attempt.render(message);
+  }
+  function timeout() {
+    if (google !== attempt || document.hidden) return;
+    if (attempt.settled) return fail('Anmeldung nicht bestätigt. Versuche es erneut oder nutze den E-Mail-Link.');
+    attempt.slow = true;
+    attempt.render();
+  }
+  function checkSession() {
+    if (google !== attempt || document.hidden) return;
+    clearTimeout(attempt.timer);
+    attempt.timer = setTimeout(timeout, 20000);
+    attempt.checking = true;
+    attempt.render();
+    // Request a fresh initial state from Firebase, including a session
+    // restored while iOS suspended this page. Never start a second popup.
+    listen();
+  }
+  attempt.visibility = checkSession;
+  document.addEventListener('visibilitychange', attempt.visibility);
+  attempt.timer = setTimeout(timeout, 30000);
+  waitingForGoogle(back);
+  try {
+    await client.signIn();
+  } catch (err) {
+    if (google !== attempt) return;
+    // Some mobile browsers report a closed window before Auth has synced.
+    const ambiguous = [
+      'auth/popup-closed-by-user',
+      'auth/cancelled-popup-request',
+      'auth/internal-error',
+      'auth/network-request-failed',
+      'auth/timeout',
+    ];
+    if (!document.hidden && !ambiguous.includes(err.code)) {
+      if (err.code === 'auth/web-storage-unsupported')
+        return fail('Google benötigt Zugriff auf den Browser-Speicher. Nutze den E-Mail-Link oder öffne das Spiel in Safari.');
+      return fail(explain(err));
+    }
+  }
+  if (google !== attempt) return;
+  attempt.settled = true;
+  attempt.slow = false;
+  checkSession();
+}
+
 async function finish(email, { href, invite }) {
   if (finishing) return;
   finishing = true;
@@ -132,7 +226,7 @@ export function boot(options, authChanged, linkReceived, failed) {
 const emailField =
   '<label for="email">E-Mail-Adresse</label><input id="email" type="email" required autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="du@beispiel.de">';
 
-export function login(back) {
+export function login(back, message) {
   if (!config) {
     screen(
       'Online spielen',
@@ -164,6 +258,7 @@ export function login(back) {
     });
     return;
   }
+  if (google) return waitingForGoogle(back);
   if (pending) {
     function clear() {
       pending = null;
@@ -199,13 +294,11 @@ export function login(back) {
     `<section class="panel stack">
     <h2>Mit Freunden spielen</h2>
     <p>${new URL(location.href).searchParams.has('invite') ? 'Melde dich an, um deine Einladung anzunehmen.' : 'Beim ersten Mal brauchst du eine Einladung von einem Freund.'}</p>
+    ${message ? `<p role="alert">${esc(message)}</p>` : ''}
     ${button('google', 'Mit Google anmelden', 'primary', 'globe')}
     ${button('emailLogin', 'Mit E-Mail anmelden', 'link', 'mail')}</section>`,
   );
-  bind('google', async () => {
-    await client.signIn();
-    mem.set(emailKey, null);
-  });
+  bind('google', () => signInGoogle(back));
   bind('emailLogin', () => requestEmail(back));
 }
 

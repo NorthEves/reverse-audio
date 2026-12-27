@@ -14,15 +14,21 @@ const mail = (url) => action + '&continueUrl=' + encodeURIComponent(url);
 // Each restart gets a fresh module, without access to the previous listener.
 let instance = 0;
 async function openApp(href, mem = new Map(), offline = false) {
-  const calls = { sent: [], signedIn: [], seen: [] };
+  const calls = { sent: [], signedIn: [], seen: [], popups: [], screens: [] };
   let handler, account, fields, actions;
   globalThis.location = new URL(href);
+  globalThis.document = Object.assign(new EventTarget(), { hidden: false });
   globalThis.history = {
     replaceState(_state, _title, url) {
       location.href = url;
     },
   };
   const client = {
+    signIn() {
+      const request = Promise.withResolvers();
+      calls.popups.push(request);
+      return request.promise;
+    },
     isLink: () => true,
     sendLink: async (...args) => calls.sent.push(args),
     async finishLink(address, url) {
@@ -51,6 +57,7 @@ async function openApp(href, mem = new Map(), offline = false) {
       if (fields[id]) actions[id] = fn;
     },
     screen(_title, _back, html) {
+      calls.screens.push(html);
       fields = Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(([, id]) => [id, { value: '' }]));
       actions = {};
       const current = actions;
@@ -78,6 +85,14 @@ async function openApp(href, mem = new Map(), offline = false) {
   await boot(config, auth, show, show);
   return {
     ...calls,
+    show,
+    setSession(session, notify = true) {
+      account = session;
+      if (notify) handler?.(account);
+    },
+    tap(id) {
+      return actions[id];
+    },
     submit(id, values = {}) {
       for (const [field, value] of Object.entries(values)) fields[field].value = value;
       return actions[id]();
@@ -101,6 +116,81 @@ test('Kachel neu geöffnet: Mail-Link behält die Einladung und braucht keine zw
   assert.deepEqual(app.sent, []);
   assert.deepEqual(app.seen, [invited]);
   assert.deepEqual(app.signedIn, [[email, base + '?mode=signIn&apiKey=demo&oobCode=example']]);
+});
+
+test('iPhone meldet ein geschlossenes Popup und bestätigt 15 Sekunden später dieselbe Sitzung', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const mem = new Map([['sign-in-email', email]]);
+  const app = await openApp(invited, mem);
+  const tap = app.tap('google');
+  const started = tap();
+  await tap();
+  app.show();
+  assert.equal(app.tap('google'), undefined);
+  assert.equal(app.tap('emailLogin'), undefined);
+  assert.equal(app.popups.length, 1);
+  app.popups[0].reject({ code: 'auth/popup-closed-by-user' });
+  await started;
+  t.mock.timers.tick(15000);
+  assert.match(app.screens.at(-1), /Anmeldung wird geprüft/);
+  assert.deepEqual(app.seen, []);
+  app.setSession({ uid: 'demo' });
+  t.mock.timers.tick(60000);
+  assert.deepEqual(app.seen, [invited]);
+  assert.ok(app.screens.every((html) => !html.includes('role="alert"')));
+  assert.equal(mem.get('sign-in-email'), null);
+});
+
+test('Beim Zurückkehren aus dem Hintergrund genügt eine von Firebase wiederhergestellte Sitzung', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const app = await openApp(base);
+  const request = app.submit('google');
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  app.setSession({ uid: 'demo' });
+  assert.deepEqual(app.seen, []);
+  t.mock.timers.tick(90000);
+  assert.equal(app.tap('reloadLogin'), undefined);
+  app.setSession({ uid: 'demo' }, false);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.deepEqual(app.seen, [base]);
+  app.popups[0].reject({ code: 'auth/popup-blocked' });
+  await request;
+  t.mock.timers.tick(60000);
+  assert.deepEqual(app.seen, [base]);
+  assert.ok(app.screens.every((html) => !html.includes('role="alert"')));
+});
+
+test('Ein Popup-Ergebnis allein öffnet kein Profil und ein blockiertes Fenster lässt sofort eine Alternative zu', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const app = await openApp(base);
+  const first = app.submit('google');
+  app.popups[0].resolve({ user: { uid: 'irrelevant' } });
+  await first;
+  assert.deepEqual(app.seen, []);
+  t.mock.timers.tick(20000);
+  assert.match(app.screens.at(-1), /Anmeldung nicht bestätigt/);
+  const second = app.submit('google');
+  app.popups[1].reject(Object.assign(Error('Popup blockiert'), { code: 'auth/popup-blocked' }));
+  await second;
+  assert.match(app.screens.at(-1), /Popup blockiert/);
+  assert.ok(app.tap('emailLogin'));
+  assert.deepEqual(app.seen, []);
+});
+
+test('Eine Kachel ohne Popup-Rückmeldung kann nach begrenzter Wartezeit neu laden', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const app = await openApp(invited);
+  let reloaded;
+  location.reload = () => { reloaded = location.href; };
+  app.submit('google');
+  t.mock.timers.tick(30000);
+  assert.equal(app.tap('google'), undefined);
+  app.submit('reloadLogin');
+  assert.equal(reloaded, invited);
+  assert.equal(app.popups.length, 1);
+  assert.deepEqual(app.seen, []);
 });
 
 test('In einem anderen Browser wird die Adresse erneut abgefragt und nie aus der URL übernommen', async () => {

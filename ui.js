@@ -160,13 +160,12 @@ let playback,
 function clock(v) {
   return (v || 0).toFixed(1).replace('.', ',') + ' s';
 }
-function draw(panel, values, progress = 0) {
+function draw(panel, values) {
   panel.querySelectorAll('.wave i').forEach((el, i) => {
-    if (values) el.style.height = Math.max(5, Math.min(100, (values[i] || 0) * 100)) + '%';
-    el.classList.toggle('played', i < progress * 48);
+    el.style.height = Math.max(5, Math.min(100, (values[i] || 0) * 100)) + '%';
   });
 }
-function display(panel, clip) {
+function display(panel, clip, flipped = false) {
   const stamp = String(Number(panel.dataset.job || 0) + 1);
   panel.dataset.job = stamp;
   $('.timer', panel).textContent = clip ? clock(clip.duration) : 'Max. 10 s';
@@ -174,21 +173,46 @@ function display(panel, clip) {
     draw(panel, []);
     return;
   }
+  // Prepare restored clips before the first tap. WebKit needs to start
+  // media playback directly inside that tap without awaiting a decoder.
+  const controls = panel.querySelectorAll('[data-play]');
+  controls.forEach(btn => { btn.disabled = true; });
   peaks(clip, 48)
     .then((levels) => {
-      if (panel.dataset.job === stamp && panel !== capture?.el && panel !== playback?.el) draw(panel, levels);
+      if (panel.dataset.job !== stamp || panel === capture?.el) return;
+      // Online puzzles arrive reversed. Keep the waveform in the original
+      // recording's orientation, even when playback changes direction.
+      draw(panel, flipped ? levels.slice().reverse() : levels);
     })
-    .catch(() => {});
+    .catch(() => {}) // A tap can retry an unavailable decoder and report the error.
+    .finally(() => {
+      if (panel.dataset.job === stamp) controls.forEach(btn => { btn.disabled = false; });
+    });
+}
+function position({ el, clip, back }, elapsed) {
+  const progress = Math.min(1, Math.max(0, elapsed / clip.duration));
+  const fraction = back ? 1 - progress : progress;
+  const bars = el.querySelectorAll('.wave i');
+  bars.forEach((bar, i) => {
+    const index = back ? bars.length - 1 - i : i;
+    bar.classList.toggle('played', index < progress * bars.length);
+  });
+  $('.wave', el).style.setProperty('--position', fraction * 100 + '%');
+  $('.timer', el).textContent = clock(fraction * clip.duration);
+}
+function resetPlayback() {
+  if (!playback) return;
+  const { btn, el, clip } = playback;
+  playback = null;
+  btn.setAttribute('aria-pressed', 'false');
+  delete el.dataset.playing;
+  el.querySelectorAll('.wave i').forEach((bar) => bar.classList.remove('played'));
+  $('.timer', el).textContent = clock(clip.duration);
 }
 const engine = new AudioEngine(
   (state, t, data) => {
     if (state === 'idle') {
-      if (playback) {
-        const { btn, label, el, clip } = playback;
-        playback = null;
-        btn.innerHTML = label;
-        display(el, clip);
-      }
+      resetPlayback();
       if (capture) {
         const { el, clip } = capture;
         capture = null;
@@ -200,10 +224,7 @@ const engine = new AudioEngine(
       return;
     }
     if (playback) {
-      if (state === 'playing') {
-        draw(playback.el, data, t / playback.clip.duration);
-        $('.timer', playback.el).textContent = clock(t);
-      }
+      if (state === 'playing') position(playback, t);
     } else if (capture) {
       const { el, id } = capture;
       $('.holdtext', el).textContent =
@@ -222,12 +243,13 @@ const engine = new AudioEngine(
     }
   },
   (clip, err) => {
+    const fn = finished;
+    finished = null;
     if (err) {
+      resetPlayback();
       error(err);
       return;
     }
-    const fn = finished;
-    finished = null;
     if (fn) Promise.resolve(fn(clip)).catch(error);
   },
 );
@@ -250,40 +272,43 @@ document.addEventListener('click', (e) => {
 const wave = () => '<div class="wave" aria-hidden="true">' + '<i></i>'.repeat(48) + '</div>';
 function controls(locked, disabled = false) {
   const play = (back, title, cls = 'soft') =>
-    `<button type="button" class="${cls}" data-play="${back ? 'back' : 'forward'}" ${disabled ? 'disabled' : ''}>${icon(back ? 'logo' : 'play', 16)}${title}</button>`;
-  return `<div class="row controls">${locked ? play(true, 'Rückwärts anhören', 'purple') : play(false, 'Vorwärts') + play(true, 'Rückwärts')}</div>`;
+    `<button type="button" class="${cls}" data-play="${back ? 'back' : 'forward'}" aria-pressed="false" ${disabled ? 'disabled' : ''}>${icon('play', 16)}${icon('stop', 16)}${title}</button>`;
+  return `<div class="row controls">${locked ? play(true, 'Rückwärts anhören', 'purple') : play(true, 'Rückwärts') + play(false, 'Vorwärts')}</div>`;
 }
-function attach(panel, clip, flipped) {
-  display(panel, clip);
-  panel.querySelectorAll('[data-play]').forEach(
-    (btn) =>
-      (btn.onclick = async () => {
-        if (capture || !clip) return;
-        const same = playback?.btn === btn;
-        silence();
-        if (same) return;
-        playback = { el: panel, btn, label: btn.innerHTML, clip };
-        btn.innerHTML = icon('stop', 16) + 'Stopp';
-        try {
-          await engine.play(clip, (btn.dataset.play === 'back') !== flipped, speed);
-        } catch (e) {
-          silence();
-          error(e);
-        }
-      }),
-  );
+function attach(panel, clip, flipped = false, locked = false) {
+  display(panel, clip, flipped);
+  panel.querySelectorAll('[data-play]').forEach((btn) => {
+    const back = locked || btn.dataset.play === 'back';
+    btn.onclick = async () => {
+      if (capture || !clip || !btn.isConnected || btn.closest('[inert]')) return;
+      const same = playback?.btn === btn;
+      silence();
+      if (same) return;
+      playback = { el: panel, btn, clip, back };
+      btn.setAttribute('aria-pressed', 'true');
+      panel.dataset.playing = back ? 'back' : 'forward';
+      position(playback, 0);
+      try {
+        await engine.play(clip, back !== flipped, speed);
+      } catch (e) {
+        if (capture || (playback && playback.btn !== btn)) return;
+        resetPlayback();
+        error(e);
+      }
+    };
+  });
 }
 export function player(el, clip, title, { locked = false, flipped = false } = {}) {
   el.className = 'panel player';
   el.innerHTML = `<div class="row between"><b>${locked ? icon('lock', 16) : icon('wave', 16)} ${esc(title)}</b><small class="timer"></small></div>${wave()}${controls(locked)}`;
-  attach(el, clip, flipped);
+  attach(el, clip, flipped, locked);
 }
 export function recorder(el, initial, onClip, { compact = false } = {}) {
   function render(clip) {
     el.className = 'panel recorder' + (compact ? ' compact' : '');
     el.innerHTML = `<div class="row between"><b>${icon('wave', 17)} ${compact ? 'Dein Versuch' : 'Deine Aufnahme'}</b><small class="timer"></small></div>${wave()}
   <div class="pressarea"><button type="button" class="mic" aria-label="Zum Aufnehmen gedrückt halten">${icon('mic', compact ? 29 : 38)}</button><span class="holdtext">${clip ? 'Zum Neuaufnehmen halten' : 'Zum Aufnehmen halten'}</span></div>${controls(false, !clip)}`;
-    attach(el, clip, false);
+    attach(el, clip);
     const mic = $('.mic', el);
     function begin(id, x) {
       if (capture || el.closest('[inert]')) return;

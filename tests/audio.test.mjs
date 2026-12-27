@@ -1,6 +1,8 @@
 import { AudioEngine, peaks, onlineBytes, MAX_SECONDS } from '../audio.js';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
+import {resolveObjectURL} from 'node:buffer';
+import test from 'node:test';
 
 class Node {
   constructor() {
@@ -28,8 +30,15 @@ class AudioContext {
   createDynamicsCompressor() {return new Node();}
   createAnalyser() {return new Node();}
   createMediaStreamSource() {return new Node();}
-  async close() {}
+  async close() {this.state='closed';}
   decodeAudioData(bytes,ok,fail) {
+    if(new TextDecoder().decode(bytes.slice(0,4))==='RIFF'){
+      const frames=new Int16Array(bytes,44);
+      const buffer=this.createBuffer(1,frames.length,this.sampleRate);
+      buffer.data[0].set(Float32Array.from(frames,x=>x/32768));
+      return ok(buffer);
+    }
+    if(new TextDecoder().decode(bytes)==='silent') return ok(this.createBuffer(1,48000,48000));
     const seconds=Number(new TextDecoder().decode(bytes));
     if(!seconds) return fail(new Error('Invalid data'));
     const buffer=this.createBuffer(2,seconds*this.sampleRate,this.sampleRate);
@@ -175,3 +184,80 @@ assert.equal(completions[4].error.name,'NotAllowedError');
 assert.equal(engine.state,'idle');
 engine.destroy();
 console.log('PASS auto-stop, time limit, track ended, late permission cancellation, permission denial');
+
+class Media {
+  currentTime = 0;
+  play() {
+    this.played = true;
+    return Promise.resolve();
+  }
+  pause() { this.paused = true; }
+  removeAttribute(name) { delete this[name]; }
+  load() {}
+}
+
+for (const browser of ['iPhone CriOS/131.0 Mobile', 'iPhone Mobile', 'iPad desktop']) {
+  test(browser + ' spielt ohne Mikrofonverbindung und verwirft die temporäre Datei', async t => {
+    const ipad = browser === 'iPad desktop';
+    Object.defineProperties(navigator, {
+      userAgent: {configurable:true, value: ipad ? 'Macintosh' : browser},
+      platform: {configurable:true, value: ipad ? 'MacIntel' : 'iPhone'},
+      maxTouchPoints: {configurable:true, value:5},
+    });
+    window.Audio = Media;
+    const stream = new Stream();
+    navigator.mediaDevices.getUserMedia = async () => stream;
+    const results = [];
+    const device = new AudioEngine(undefined,(clip,error) => results.push({clip,error}));
+    t.after(() => {
+      device.destroy();
+      delete window.Audio;
+      for (const key of ['userAgent','platform','maxTouchPoints']) delete navigator[key];
+    });
+    await device.record();
+    const meter = device.context;
+    device.stop();
+    await t.waitFor(() => assert.equal(results.length,1));
+    assert.equal(results[0].error,null);
+    assert.equal(meter.state,'closed');
+    assert.equal(stream.active,false);
+    assert.equal(navigator.audioSession.type,'playback');
+    const {clip} = results[0];
+    const start = device.play(clip, false, 0.75);
+    assert.ok(device.job.media.played, 'play must run in the tap, before returning a promise');
+    await start;
+    const first = device.job.media;
+    assert.equal(first.playbackRate,0.75);
+    const url = first.src;
+    const forward = new Int16Array(await resolveObjectURL(url).arrayBuffer(),44);
+    assert.ok(forward.some(n => n !== 0));
+    first.currentTime = 0.2;
+    device.setSpeed(0.5);
+    assert.equal(first.playbackRate,0.5);
+    assert.equal(device.position(device.job),0.2);
+    await device.play(clip, true);
+    assert.ok(first.paused);
+    assert.equal(resolveObjectURL(url),undefined);
+    const reverse = new Int16Array(await resolveObjectURL(device.job.url).arrayBuffer(),44);
+    assert.deepEqual(reverse,forward.reverse());
+    const second = device.job.url;
+    device.job.media.onended();
+    assert.equal(resolveObjectURL(second),undefined);
+    assert.equal(device.state,'idle');
+    await device.play(clip);
+    device.job.media.onerror();
+    assert.match(results[1].error.message,/Wiedergabe/);
+    assert.equal(device.state,'idle');
+    await device.play(clip);
+    window.dispatchEvent(new Event('pagehide'));
+    assert.equal(device.state,'idle');
+    await device.record();
+    device.job.recorder.seconds='silent';
+    device.stop();
+    await t.waitFor(() => assert.equal(results.length,3));
+    assert.equal(results[2].clip,null);
+    assert.match(results[2].error.message,/keinen Ton/);
+    await device.play(clip);
+    assert.equal(device.state,'playing');
+  });
+}

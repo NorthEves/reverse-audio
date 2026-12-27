@@ -187,7 +187,8 @@ function setup(s, info, code, inviter) {
 async function online() {
   area = 'online';
   if (!authPending && !session) return login(home);
-  const current = screen('Online spielen', home, '<p role="status">Spielerkonto wird geladen …</p>');
+  const status = authPending ? 'Anmeldung wird geprüft …' : 'Angemeldet. Dein Spielerkonto wird geladen …';
+  const current = screen('Online spielen', home, `<p role="status">${status}</p>`);
   if (authPending) return;
   const s = session;
   try {
@@ -287,7 +288,7 @@ async function settings(back) {
         <p>Die Aufnahmen auf dem gemeinsamen Handy bleiben auf diesem Gerät. Mit „Neue Runde“ im lokalen Spiel löschst du sie.</p>
         <small id="localSize"></small>
       </section>
-      <small class="center">Reverse Audio · Version 3</small>
+      <small class="center">Reverse Audio · Version 3.0.4</small>
     </div>`,
   );
   localReady.then(() => {

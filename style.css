@@ -358,6 +358,7 @@ input::placeholder {
   color: var(--ink);
 }
 .wave {
+  position: relative;
   height: 42px;
   display: flex;
   align-items: center;
@@ -378,6 +379,18 @@ input::placeholder {
   color: white;
   opacity: 1;
 }
+[data-playing] .wave::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: var(--position);
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: white;
+  box-shadow: 0 0 0 1px #111114b3;
+}
 .timer {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -391,6 +404,17 @@ input::placeholder {
   gap: 7px;
   min-height: 44px;
   padding: 9px 5px;
+}
+.controls [data-play='back'] svg:first-of-type {
+  transform: scaleX(-1);
+}
+.controls [aria-pressed='true'] {
+  background: var(--white);
+  color: var(--bg);
+}
+.controls [aria-pressed='true'] svg:first-of-type,
+.controls [aria-pressed='false'] svg:last-of-type {
+  display: none;
 }
 .pressarea {
   display: flex;
